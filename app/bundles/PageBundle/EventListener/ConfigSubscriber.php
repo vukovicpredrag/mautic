@@ -62,6 +62,8 @@ final class ConfigSubscriber implements EventSubscriberInterface
                 'aggregate_analytics'                   => true,
                 'track_asset_downloads'                 => true,
                 'track_link_clicks'                     => true,
+                'respect_global_privacy_control'        => true,
+                'respect_do_not_track'                  => true,
             ],
         ]);
     }
