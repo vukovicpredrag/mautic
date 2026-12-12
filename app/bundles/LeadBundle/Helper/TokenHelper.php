@@ -11,26 +11,22 @@ final class TokenHelper
     /**
      * What may follow the "|" in a contact token to format its value, instead of a default value.
      */
-    private const VALUE_MODIFIERS = ['true', 'date', 'time', 'datetime', 'label'];
+    private const array VALUE_MODIFIERS = ['true', 'date', 'time', 'datetime', 'label'];
 
-    public const REGEX = '/({|%7B)(contact|company)field=(.*?)(}|%7D)/';
+    public const string REGEX = '/({|%7B)(contact|company)field=(.*?)(}|%7D)/';
 
-    private const DATETIME_REGEX = '/({|%7B)datetime=(.*?)(}|%7D)/';
+    private const string DATETIME_REGEX = '/({|%7B)datetime=(.*?)(}|%7D)/';
 
-    /**
-     * @var array
-     */
-    private static $parameters;
+    private static ?array $parameters = null;
 
     /**
      * @param string $content
-     * @param array  $lead
      * @param bool   $replace If true, search/replace will be executed on $content and the modified $content returned
      *                        rather than an array of found matches
      *
      * @return array|string
      */
-    public static function findLeadTokens($content, $lead, $replace = false)
+    public static function findLeadTokens($content, array|null $lead, bool $replace = false)
     {
         if (!$lead) {
             return $replace ? $content : [];
@@ -110,8 +106,8 @@ final class TokenHelper
     /**
      * Returns correct token value from provided list of tokens and the concrete token.
      *
-     * @param array  $tokens like ['{contactfield=website}' => 'https://mautic.org']
-     * @param string $token  like '{contactfield=website|https://default.url}'
+     * @param array<string, mixed> $tokens like ['{contactfield=website}' => 'https://mautic.org']
+     * @param string               $token  like '{contactfield=website|https://default.url}'
      *
      * @return string empty string if no match
      */
@@ -125,6 +121,8 @@ final class TokenHelper
     }
 
     /**
+     * @param array<string, mixed> $lead
+     *
      * @return mixed
      */
     private static function getTokenValue(array $lead, string $alias, string $defaultValue)
@@ -201,19 +199,19 @@ final class TokenHelper
      */
     private static function getParameter(string $parameter)
     {
-        if (null === self::$parameters) {
-            self::$parameters = (new ParamsLoaderHelper())->getParameters();
+        if ([] === self::$parameters) {
+            self::$parameters = new ParamsLoaderHelper()->getParameters();
         }
 
         return self::$parameters[$parameter];
     }
 
     /**
-     * @param mixed $value
+     * @param mixed[]|string|int|float|bool $value
      *
      * @return mixed|string
      */
-    private static function getNormalizeValue(string $alias, $value)
+    private static function getNormalizeValue(string $alias, array|string|int|float|bool $value)
     {
         $field = array_merge(LeadRepository::getLeadFieldRepository()->getFields()[$alias], ['value' => $value]);
 
