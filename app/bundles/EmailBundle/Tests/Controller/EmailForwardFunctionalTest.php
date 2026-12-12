@@ -11,10 +11,6 @@ use Mautic\EmailBundle\Helper\MailHashHelper;
 use Mautic\EmailBundle\Helper\MailHelper;
 use Mautic\EmailBundle\Mailer\Message\MauticMessage;
 use Mautic\LeadBundle\Entity\Lead;
-use Mautic\PageBundle\Entity\Hit;
-use Mautic\PageBundle\Entity\Redirect;
-use Mautic\PageBundle\Entity\Trackable;
-use Mautic\UserBundle\Entity\User;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -22,17 +18,17 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 
 final class EmailForwardFunctionalTest extends MauticMysqlTestCase
 {
-    private const TRACKING_HASH = 'forwardtesthash';
+    private const string TRACKING_HASH = 'forwardtesthash';
 
-    private const RECIPIENT_EMAIL = 'john@doe.email';
+    private const string RECIPIENT_EMAIL = 'john@doe.email';
 
-    private const RECIPIENT_FIRSTNAME = 'Johnathan';
+    private const string RECIPIENT_FIRSTNAME = 'Johnathan';
 
-    private const PUBLIC_LINK = 'https://example.test/public-page';
+    private const string PUBLIC_LINK = 'https://example.test/public-page';
 
-    private const CONFIGURED_FORWARD_TEXT = '<a href="|URL|">Share with a colleague</a>';
+    private const string CONFIGURED_FORWARD_TEXT = '<a href="|URL|">Share with a colleague</a>';
 
-    private const EMAIL_HTML = '<html><body>'
+    private const string EMAIL_HTML = '<html><body>'
         .'<p>Hi {contactfield=firstname}</p>'
         .'<a href="'.self::PUBLIC_LINK.'">Read more</a>'
         .'<a href="{unsubscribe_url}">Unsubscribe</a>'
@@ -166,16 +162,16 @@ final class EmailForwardFunctionalTest extends MauticMysqlTestCase
         $this->assertSame('no-referrer', $response->headers->get('Referrer-Policy'), 'The pages the copy links to must not learn which email it was.');
 
         $this->em->clear();
-        $stat = $this->em->getRepository(Stat::class)->findOneBy(['trackingHash' => self::TRACKING_HASH]);
+        $stat = $this->getContainer()->get(\Mautic\EmailBundle\Entity\StatRepository::class)->findOneBy(['trackingHash' => self::TRACKING_HASH]);
         $this->assertInstanceOf(Stat::class, $stat);
         $this->assertFalse($stat->isRead(), 'The copy must not count as the recipient opening the email.');
         $this->assertSame(0, (int) $stat->getOpenCount());
-        $this->assertSame(1, $this->em->getRepository(Stat::class)->count([]));
-        $this->assertSame(1, $this->em->getRepository(Lead::class)->count([]), 'Whoever opens the copy must not become a contact.');
-        $this->assertSame(0, $this->em->getRepository(Hit::class)->count([]));
+        $this->assertSame(1, $this->getContainer()->get(\Mautic\EmailBundle\Entity\StatRepository::class)->count([]));
+        $this->assertSame(1, $this->getContainer()->get(\Mautic\LeadBundle\Entity\LeadRepository::class)->count([]), 'Whoever opens the copy must not become a contact.');
+        $this->assertSame(0, $this->getContainer()->get(\Mautic\PageBundle\Entity\HitRepository::class)->count([]));
         // The link in the email was never sent, so it isn't stored yet, and opening the copy must not store it
-        $this->assertSame(0, $this->em->getRepository(Redirect::class)->count([]));
-        $this->assertSame(0, $this->em->getRepository(Trackable::class)->count([]));
+        $this->assertSame(0, $this->getContainer()->get(\Mautic\PageBundle\Entity\RedirectRepository::class)->count([]));
+        $this->assertSame(0, $this->getContainer()->get(\Mautic\PageBundle\Entity\TrackableRepository::class)->count([]));
     }
 
     public function testCopyLeavesOutTheLinksThatOnlyWorkForARecipient(): void
@@ -328,7 +324,7 @@ final class EmailForwardFunctionalTest extends MauticMysqlTestCase
 
     private function filterHtml(string $html, string $selector): \Symfony\Component\DomCrawler\Crawler
     {
-        return (new \Symfony\Component\DomCrawler\Crawler($html))->filter($selector);
+        return new \Symfony\Component\DomCrawler\Crawler($html)->filter($selector);
     }
 
     private function sendTo(Lead $lead, Email $email, string $trackingHash = self::TRACKING_HASH): string
@@ -371,7 +367,7 @@ final class EmailForwardFunctionalTest extends MauticMysqlTestCase
         $lead->setFirstname(self::RECIPIENT_FIRSTNAME);
         $lead->setEmail(self::RECIPIENT_EMAIL);
         // The owner's details must not reach the copy either
-        $lead->setOwner($this->em->getRepository(User::class)->findOneBy(['username' => 'admin']));
+        $lead->setOwner($this->getContainer()->get(\Mautic\UserBundle\Entity\UserRepository::class)->findOneBy(['username' => 'admin']));
         $this->em->persist($lead);
         $this->em->flush();
 

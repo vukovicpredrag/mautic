@@ -9,12 +9,12 @@ namespace Mautic\EmailBundle\Helper;
  */
 final class ForwardTokenHelper
 {
-    public const TOKENS = ['{forward_text}', '{forward_url}'];
+    public const array TOKENS = ['{forward_text}', '{forward_url}'];
 
     /**
      * Links that only make sense for the person the email was sent to.
      */
-    private const RECIPIENT_LINK_REGEX = '/<a\b[^>]*\bhref\s*=\s*(["\'])\s*\{(?:unsubscribe_url|dnc_url|resubscribe_url)\}\s*\1[^>]*>.*?<\/a>/is';
+    private const string RECIPIENT_LINK_REGEX = '/<a\b[^>]*\bhref\s*=\s*(["\'])\s*\{(?:unsubscribe_url|dnc_url|resubscribe_url)\}\s*\1[^>]*>.*?<\/a>/is';
 
     public static function isOfferedIn(?string ...$contents): bool
     {

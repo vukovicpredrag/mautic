@@ -249,7 +249,11 @@ final class PublicController extends CommonFormController
      * The copy of an email that its recipients pass on to somebody else. It is the same for everybody: it carries
      * none of the links or tracking that belong to a recipient, and whoever opens it is not recorded.
      */
-    #[Route(path: '/email/forward/{objectId}/{hash}', name: 'mautic_email_forward', requirements: ['objectId' => '\\d+'])]
+    #[Route(
+        path: '/email/forward/{objectId}/{hash}',
+        name: 'mautic_email_forward',
+        requirements: ['objectId' => '\\d+']
+    )]
     public function forwardAction(AssetsHelper $assetsHelper, MailHashHelper $mailHash, string $objectId, string $hash): Response
     {
         $email = $this->emailModel->getEntity((int) $objectId);
