@@ -4,6 +4,7 @@ namespace Mautic\ApiBundle\Serializer\Driver;
 
 use JMS\Serializer\Metadata\ClassMetadata;
 use JMS\Serializer\Metadata\PropertyMetadata;
+use JMS\Serializer\Metadata\VirtualPropertyMetadata;
 use Metadata\Driver\DriverInterface;
 
 final class ApiMetadataDriver implements DriverInterface
@@ -110,6 +111,27 @@ final class ApiMetadataDriver implements DriverInterface
 
         if ($this->defaultVersion) {
             // Set the default version
+            $this->setSinceVersion($this->defaultVersion);
+        }
+
+        $this->addGroup($this->groupPrefix.'Details');
+
+        return $this;
+    }
+
+    /**
+     * Add a read-only value that a method of the entity works out, with the default version and the Details group.
+     * Use it for a value that depends on more than one property, so the API doesn't show a stored value as the
+     * one that applies.
+     */
+    public function addVirtualProperty(string $method, string $serializedName): static
+    {
+        $this->properties[$serializedName] ??= new VirtualPropertyMetadata($this->metadata->name, $method);
+        $this->properties[$serializedName]->serializedName = $serializedName;
+
+        $this->currentPropertyName = $serializedName;
+
+        if ($this->defaultVersion) {
             $this->setSinceVersion($this->defaultVersion);
         }
 

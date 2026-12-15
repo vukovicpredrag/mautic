@@ -505,6 +505,9 @@ class Email extends FormEntity implements VariantEntityInterface, TranslationEnt
                     'settings',
                 ]
             )
+            // trackingEnabled is the email's own option. A translation or an A/B test variant also follows its
+            // parent, so this says whether copies of the email are tracked in the end.
+            ->addVirtualProperty('allowsTracking', 'effectiveTrackingEnabled')
             ->build();
 
         self::addProjectsInLoadApiMetadata($metadata, 'email');
