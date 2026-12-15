@@ -187,6 +187,10 @@ final class RedirectModel extends FormModel
     /**
      * A Redirect entity that is only used to build a token for a link that won't be tracked. Its ID comes from
      * the URL, so the same content gets the same token, and the same stored copy, every time it is sent.
+     *
+     * It must never be saved: a stored redirect is what makes a link trackable, and as the ID is made from the URL
+     * alone, saving the same URL again would give a second row with the same ID. Use createRedirectEntity() for a
+     * redirect that is stored.
      */
     public function createUnsavedRedirectEntity(string $url): Redirect
     {
