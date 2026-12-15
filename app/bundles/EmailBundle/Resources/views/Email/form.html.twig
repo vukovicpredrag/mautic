@@ -113,8 +113,10 @@
                                 <div class="col-md-6">
                                     {{ form_row(form.useOwnerAsMailer) }}
                                     {{ form_row(form.sendToDnc) }}
-                                    {{ form_row(form.trackingEnabled) }}
-                                    {% if (email.translationParent and not email.translationParent.allowsTracking) or (email.variantParent and not email.variantParent.allowsTracking) %}
+                                    {% set trackingOffInherited = (email.translationParent and not email.translationParent.allowsTracking) or (email.variantParent and not email.variantParent.allowsTracking) %}
+                                    {# The switch points at the hint below it, so it is read out with the switch #}
+                                    {{ form_row(form.trackingEnabled, trackingOffInherited ? {'attr': {'aria-describedby': 'email-tracking-off-inherited'}} : {}) }}
+                                    {% if trackingOffInherited %}
                                         <div class="help-block" id="email-tracking-off-inherited">{{ 'mautic.email.tracking_enabled.off.inherited'|trans }}</div>
                                     {% endif %}
                                     {{ form_row(form.headers) }}
