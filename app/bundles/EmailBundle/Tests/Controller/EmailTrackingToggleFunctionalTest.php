@@ -353,6 +353,62 @@ final class EmailTrackingToggleFunctionalTest extends MauticMysqlTestCase
     }
 
     /**
+     * @return iterable<string, array{string}>
+     */
+    public static function parentRelationProvider(): iterable
+    {
+        yield 'a translation' => ['translation'];
+        yield 'an A/B test variant' => ['variant'];
+    }
+
+    /**
+     * The API returns the option of the email itself, so an integration also gets the value that applies in the end.
+     */
+    #[DataProvider('parentRelationProvider')]
+    public function testApiReturnsWhetherCopiesOfTheEmailAreTrackedInTheEnd(string $relation): void
+    {
+        $parent = $this->createEmail('API parent');
+        $parent->setTrackingEnabled(false);
+        $child  = $this->createEmail('API child');
+        if ('translation' === $relation) {
+            $child->setLanguage('fr');
+            $child->setTranslationParent($parent);
+            $parent->addTranslationChild($child);
+        } else {
+            $child->setVariantParent($parent);
+            $child->setVariantSettings(['weight' => 50, 'winnerCriteria' => 'email.openrate']);
+            $parent->addVariantChild($child);
+        }
+        $this->em->persist($child);
+        $this->em->flush();
+
+        $this->client->request(Request::METHOD_GET, '/api/emails/'.$child->getId());
+        $this->assertResponseIsSuccessful();
+        $email = json_decode((string) $this->client->getResponse()->getContent(), true)['email'];
+        $this->assertTrue($email['trackingEnabled'], 'the child keeps its own option');
+        $this->assertFalse($email['effectiveTrackingEnabled'], 'but its copies are not tracked while the parent has tracking off');
+
+        $this->client->request(Request::METHOD_GET, '/api/emails/'.$parent->getId());
+        $this->assertResponseIsSuccessful();
+        $email = json_decode((string) $this->client->getResponse()->getContent(), true)['email'];
+        $this->assertFalse($email['trackingEnabled']);
+        $this->assertFalse($email['effectiveTrackingEnabled']);
+
+        // The value is worked out, so sending it has no effect: only the option itself is saved
+        $this->client->request(Request::METHOD_PATCH, sprintf(self::API_EDIT_URL, $child->getId()), ['effectiveTrackingEnabled' => true]);
+        $this->assertResponseIsSuccessful((string) $this->client->getResponse()->getContent());
+        $email = json_decode((string) $this->client->getResponse()->getContent(), true)['email'];
+        $this->assertFalse($email['effectiveTrackingEnabled']);
+
+        $this->client->request(Request::METHOD_PATCH, sprintf(self::API_EDIT_URL, $parent->getId()), ['trackingEnabled' => true]);
+        $this->assertResponseIsSuccessful((string) $this->client->getResponse()->getContent());
+
+        $this->client->request(Request::METHOD_GET, '/api/emails/'.$child->getId());
+        $email = json_decode((string) $this->client->getResponse()->getContent(), true)['email'];
+        $this->assertTrue($email['effectiveTrackingEnabled'], 'turning tracking on for the parent turns it on for the child');
+    }
+
+    /**
      * A copy that was sent while tracking was on still has tracked links, so the click follows the option the email has now.
      */
     #[DataProvider('trackingProvider')]
@@ -516,10 +572,19 @@ final class EmailTrackingToggleFunctionalTest extends MauticMysqlTestCase
         $this->assertResponseIsSuccessful();
         $this->assertSame('1', $crawler->filter('input[name="emailform[trackingEnabled]"]:checked')->attr('value'), 'the translation keeps its own choice');
         $this->assertStringContainsString('is a translation or an A/B test variant of', $crawler->filter('#email-tracking-off-inherited')->text());
+        $this->assertSame(
+            'email-tracking-off-inherited',
+            $crawler->filter('input[name="emailform[trackingEnabled]"]')->first()->attr('aria-describedby'),
+            'the hint is read out with the switch it belongs to'
+        );
 
         $crawler = $this->client->request(Request::METHOD_GET, '/s/emails/edit/'.$email->getId());
         $this->assertResponseIsSuccessful();
         $this->assertCount(0, $crawler->filter('#email-tracking-off-inherited'), 'the parent has nothing to follow');
+        $this->assertNull(
+            $crawler->filter('input[name="emailform[trackingEnabled]"]')->first()->attr('aria-describedby'),
+            'a switch without a hint points at nothing'
+        );
     }
 
     public function testEmailFormHasTheOptionAndDetailsShowItIsOff(): void
