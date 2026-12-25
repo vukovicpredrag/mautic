@@ -9,6 +9,7 @@ use Mautic\UserBundle\Entity\PermissionRepository;
 use Mautic\UserBundle\Entity\Role;
 use Mautic\UserBundle\Entity\UserRepository;
 use Mautic\UserBundle\Helper\RoleSearchScopeProvider;
+use Mautic\UserBundle\Model\FieldPermissionModel;
 use Mautic\UserBundle\Model\RoleModel;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\Request;
@@ -39,15 +40,19 @@ final class RoleController extends AbstractFormController
 
     private UserRepository $userRepository;
 
+    private FieldPermissionModel $fieldPermissionModel;
+
     #[Required]
     public function autowireRoleController(
         RoleModel $roleModel,
         PermissionRepository $permissionRepository,
         UserRepository $userRepository,
+        FieldPermissionModel $fieldPermissionModel,
     ): void {
         $this->roleModel            = $roleModel;
         $this->permissionRepository = $permissionRepository;
         $this->userRepository       = $userRepository;
+        $this->fieldPermissionModel = $fieldPermissionModel;
     }
 
     #[Route(
@@ -191,6 +196,7 @@ final class RoleController extends AbstractFormController
 
                     // form is valid so process the data
                     $this->roleModel->saveEntity($entity);
+                    $this->fieldPermissionModel->savePermissions($entity, $form->get('fieldPermissions')->getData() ?? []);
 
                     $this->addFlashMessage('mautic.core.notice.created', [
                         '%name%'              => $entity->getName(),
@@ -298,7 +304,7 @@ final class RoleController extends AbstractFormController
         $entity            = $model->cloneEntity($source);
         $permissionsConfig = $this->getPermissionsConfig($source);
         $action            = $this->generateUrl('mautic_role_action', ['objectAction' => 'clone', 'objectId' => $objectId]);
-        $form              = $model->createForm($entity, $action, ['permissionsConfig' => $permissionsConfig['config']]);
+        $form              = $model->createForm($entity, $action, ['permissionsConfig' => $permissionsConfig['config'], 'fieldPermissionsRole' => $source]);
         if (!$request->isMethod('POST')) {
             return $this->renderRoleCloneForm($form, $permissionsConfig, $action);
         }
@@ -325,6 +331,7 @@ final class RoleController extends AbstractFormController
             }
 
             $model->saveEntity($entity);
+            $this->fieldPermissionModel->savePermissions($entity, $form->get('fieldPermissions')->getData() ?? []);
 
             $this->addFlashMessage('mautic.core.notice.created', [
                 '%name%'              => $entity->getName(),
@@ -431,6 +438,7 @@ final class RoleController extends AbstractFormController
 
                     // form is valid so process the data
                     $this->roleModel->saveEntity($entity, $this->getFormButton($form, ['buttons', 'save'])->isClicked());
+                    $this->fieldPermissionModel->savePermissions($entity, $form->get('fieldPermissions')->getData() ?? []);
 
                     $this->addFlashMessage('mautic.core.notice.updated', [
                         '%name%'              => $entity->getName(),

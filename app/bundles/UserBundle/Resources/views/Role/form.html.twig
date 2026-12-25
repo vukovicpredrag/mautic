@@ -67,6 +67,63 @@
         }]) %}
     {% endif %}
 								{% do form.permissions.setRendered() %}
+    {% set fieldObjectTabs = [] %}
+    {% for objectName, object in form.fieldPermissions.vars.objects %}
+        {% set objectLabel = object.label|trans %}
+        {% set fieldRows = [] %}
+        {% for alias, field in object.fields %}
+            {% set viewCell %}<input type="checkbox" class="form-check-input" autocomplete="off" data-field-permission="view" data-field="{{ alias|e('html_attr') }}" aria-label="{{ 'mautic.user.role.field_permissions.view_field'|trans({'%field%': field.label})|e('html_attr') }}"{{ field.view ? ' checked' : '' }}>{% endset %}
+            {% set editCell %}<input type="checkbox" class="form-check-input" autocomplete="off" data-field-permission="edit" data-field="{{ alias|e('html_attr') }}" aria-label="{{ 'mautic.user.role.field_permissions.edit_field'|trans({'%field%': field.label})|e('html_attr') }}"{{ field.edit ? ' checked' : '' }}>{% endset %}
+            {% set fieldRows = fieldRows|merge([{
+                'id': objectName ~ '-' ~ alias,
+                'cells': {
+                    'field': field.label,
+                    'view': {'trustedHtml': viewCell},
+                    'edit': {'trustedHtml': editCell},
+                },
+            }]) %}
+        {% endfor %}
+        {% set objectContent %}
+            <div data-field-permission-object="{{ objectName|e('html_attr') }}">
+                {{ form_widget(form.fieldPermissions[objectName].hidden, {'attr': {'data-field-permission-list': 'hidden'}}) }}
+                {{ form_widget(form.fieldPermissions[objectName].readOnly, {'attr': {'data-field-permission-list': 'readOnly'}}) }}
+                {{ include('@MauticCore/Components/data-table.html.twig', {
+                    'id': 'field-permissions-' ~ objectName,
+                    'accessibleName': 'mautic.user.role.field_permissions.fields'|trans({'%object%': objectLabel}),
+                    'searchable': true,
+                    'searchPlaceholder': 'mautic.user.role.field_permissions.search',
+                    'columns': [
+                        {'key': 'field', 'label': 'mautic.user.role.field_permissions.field'},
+                        {'key': 'view', 'label': 'mautic.core.permissions.view', 'width': '8rem'},
+                        {'key': 'edit', 'label': 'mautic.core.permissions.edit', 'width': '8rem'},
+                    ],
+                    'rows': fieldRows,
+                }, with_context = false) }}
+            </div>
+        {% endset %}
+        {% set fieldObjectTabs = fieldObjectTabs|merge([{
+            'id': 'field-permissions-' ~ objectName ~ '-tab-pane',
+            'label': objectLabel,
+            'content': objectContent,
+        }]) %}
+        {% do form.fieldPermissions[objectName].setRendered() %}
+    {% endfor %}
+    {% do form.fieldPermissions.setRendered() %}
+    {% if fieldObjectTabs is not empty %}
+        {% set fieldPermissionsContent %}
+            <div class="pt-16 pe-16 ps-16 pb-16" id="roleFieldPermissions">
+                <h3 class="type-heading-03">{{ 'mautic.user.role.field_permissions'|trans }}</h3>
+                <p class="text-secondary">{{ 'mautic.user.role.field_permissions.description'|trans }}</p>
+                {{ include('@MauticCore/Components/tabs.html.twig', {'tabs': fieldObjectTabs, 'variant': 'line'}) }}
+            </div>
+        {% endset %}
+        {% set permissionTabs = permissionTabs|merge([{
+            'id': 'fieldPermissionsTab',
+            'label': 'mautic.user.role.field_permissions',
+            'content': fieldPermissionsContent,
+            'className': 'border-0'
+        }]) %}
+    {% endif %}
     {% set permissionsContent %}
         <div id="rolePermissions"{% if hidePerms %} class="hide"{% endif %}>
             {{ include('@MauticCore/Components/tabs.html.twig', {'tabs': permissionTabs, 'variant': 'vertical'}) }}

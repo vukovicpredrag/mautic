@@ -7,6 +7,7 @@ use Mautic\CoreBundle\Form\EventListener\FormExitSubscriber;
 use Mautic\CoreBundle\Form\Type\FormButtonsType;
 use Mautic\CoreBundle\Form\Type\YesNoButtonGroupType;
 use Mautic\UserBundle\Entity\Role;
+use Mautic\UserBundle\Model\FieldPermissionModel;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\TextareaType;
 use Symfony\Component\Form\Extension\Core\Type\TextType;
@@ -19,6 +20,11 @@ use Symfony\Component\Validator\Constraints\Valid;
  */
 final class RoleType extends AbstractType
 {
+    public function __construct(
+        private readonly FieldPermissionModel $fieldPermissionModel,
+    ) {
+    }
+
     public function buildForm(FormBuilderInterface $builder, array $options): void
     {
         $builder->addEventSubscriber(new CleanFormSubscriber(['description' => 'html']));
@@ -73,6 +79,17 @@ final class RoleType extends AbstractType
             ]
         );
 
+        $builder->add(
+            'fieldPermissions',
+            FieldPermissionsType::class,
+            [
+                'label'    => 'mautic.user.role.field_permissions',
+                'mapped'   => false, // stored apart from the role, once the role itself is saved
+                'required' => false,
+                'data'     => $this->fieldPermissionModel->getPermissions($options['fieldPermissionsRole'] ?? $role),
+            ]
+        );
+
         $builder->add('buttons', FormButtonsType::class);
 
         if (!empty($options['action'])) {
@@ -86,6 +103,9 @@ final class RoleType extends AbstractType
             'data_class'        => Role::class,
             'constraints'       => [new Valid()],
             'permissionsConfig' => [],
+            // The role whose field permissions the form starts with, when it isn't the role being edited, as for a clone
+            'fieldPermissionsRole' => null,
         ]);
+        $resolver->setAllowedTypes('fieldPermissionsRole', ['null', Role::class]);
     }
 }

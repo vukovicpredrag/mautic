@@ -190,6 +190,22 @@ final class LeadFieldRepository extends CommonRepository
     }
 
     /**
+     * @return array<string, string> the label of every field of the object by its alias, unpublished fields included
+     */
+    public function getFieldLabels(string $object): array
+    {
+        $qb = $this->getEntityManager()->getConnection()->createQueryBuilder();
+
+        return $qb->select('f.alias, f.label')
+            ->from(MAUTIC_TABLE_PREFIX.'lead_fields', 'f')
+            ->where($qb->expr()->eq('f.object', ':object'))
+            ->setParameter('object', $object)
+            ->orderBy('f.label', 'ASC')
+            ->executeQuery()
+            ->fetchAllKeyValue();
+    }
+
+    /**
      * @return Collection<int,LeadField>
      */
     public function getListablePublishedFields(): Collection

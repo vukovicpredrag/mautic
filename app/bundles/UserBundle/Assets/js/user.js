@@ -71,6 +71,39 @@ Mautic.roleOnLoad = function (container, response) {
         MauticVars.permissionList = response.permissionList;
     }
     Mautic.togglePermissionVisibility();
+
+    // A field that can't be viewed can't be edited, so the two checkboxes of a field follow each other. The checkboxes
+    // aren't posted: the fields the role is kept from go into the two hidden lists of their object.
+    mQuery(container + ' #roleFieldPermissions').on('change', '[data-field-permission]', function () {
+        var row  = mQuery(this).closest('tr');
+        var view = row.find('[data-field-permission="view"]');
+        var edit = row.find('[data-field-permission="edit"]');
+
+        if ('view' === mQuery(this).attr('data-field-permission')) {
+            if (!view.prop('checked')) {
+                edit.prop('checked', false);
+            }
+        } else if (edit.prop('checked')) {
+            view.prop('checked', true);
+        }
+
+        var object   = mQuery(this).closest('[data-field-permission-object]');
+        var hidden   = [];
+        var readOnly = [];
+
+        object.find('[data-field-permission="view"]').each(function () {
+            var field = mQuery(this).attr('data-field');
+
+            if (!mQuery(this).prop('checked')) {
+                hidden.push(field);
+            } else if (!mQuery(this).closest('tr').find('[data-field-permission="edit"]').prop('checked')) {
+                readOnly.push(field);
+            }
+        });
+
+        object.find('[data-field-permission-list="hidden"]').val(hidden.join(','));
+        object.find('[data-field-permission-list="readOnly"]').val(readOnly.join(','));
+    });
 };
 
 /**
