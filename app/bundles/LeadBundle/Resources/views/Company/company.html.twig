@@ -224,24 +224,28 @@
                   <p class="text-secondary">{{ company.owner.name }}</p>
                 {% endif %}
 
+                {# The values come from the fields the user may view, not from the company itself #}
+                {% set core = fields.core|default({}) %}
                 <h6 class="fw-semibold">{{ 'mautic.lead.field.address'|trans }}</h6>
                 <address class="text-secondary">
-                    {% if company.address1 is not empty %}
-                        {{ company.address1 }}<br>
+                    {% if core.companyaddress1.value|default('') is not empty %}
+                        {{ core.companyaddress1.value }}<br>
                     {% endif %}
-                    {% if company.address2 is not empty %}
-                        {{ company.address2 }}<br>
+                    {% if core.companyaddress2.value|default('') is not empty %}
+                        {{ core.companyaddress2.value }}<br>
                     {% endif %}
-                    {{ company.city }} {{ company.zipcode }}
+                    {{ core.companycity.value|default('') }} {{ core.companyzipcode.value|default('') }}
                     <br>
                 </address>
 
+                {% if core.companyemail is defined %}
                 <h6 class="fw-semibold">{{ 'mautic.core.type.email'|trans }}</h6>
-                <p class="text-secondary">{{ company.email }}</p>
+                <p class="text-secondary">{{ core.companyemail.value }}</p>
+                {% endif %}
 
-                {% if company.phone is not empty %}
+                {% if core.companyphone.value|default('') is not empty %}
                   <h6 class="fw-semibold">{{ 'mautic.company.phone'|trans }}</h6>
-                  <p class="text-secondary">{{ company.phone }}</p>
+                  <p class="text-secondary">{{ core.companyphone.value }}</p>
                 {% endif %}
             </div>
         </div>

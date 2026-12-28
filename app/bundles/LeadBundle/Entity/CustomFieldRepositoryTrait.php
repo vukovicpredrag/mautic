@@ -23,12 +23,103 @@ trait CustomFieldRepositoryTrait
     protected $uniqueIdentifiersOperator;
 
     /**
+     * Tells which fields the user who asks for a list may not view. It is asked every time, because one process can
+     * serve more than one user.
+     *
+     * @var (\Closure(): string[])|null
+     */
+    private ?\Closure $hiddenFieldsResolver = null;
+
+    /**
+     * @param \Closure(): string[] $resolver returns the aliases of the fields to keep out of search, ordering and filters
+     */
+    public function setHiddenFieldsResolver(\Closure $resolver): void
+    {
+        $this->hiddenFieldsResolver = $resolver;
+    }
+
+    /**
+     * @return string[]
+     */
+    protected function getHiddenFields(): array
+    {
+        return null === $this->hiddenFieldsResolver ? [] : ($this->hiddenFieldsResolver)();
+    }
+
+    /**
+     * @param string $column with or without the alias of its table
+     */
+    protected function isHiddenField(string $column): bool
+    {
+        $position = strrpos($column, '.');
+
+        return in_array(false === $position ? $column : substr($column, $position + 1), $this->getHiddenFields(), true);
+    }
+
+    /**
+     * A list ordered or filtered by a field gives its values away even when the field isn't shown, so a hidden field
+     * orders nothing, and a filter on one finds nothing.
+     *
+     * @param array<string, mixed> $args
+     *
+     * @return array<string, mixed>
+     */
+    private function removeHiddenFieldsFromListArgs(array $args): array
+    {
+        if ([] === $this->getHiddenFields()) {
+            return $args;
+        }
+
+        if (is_string($args['orderBy'] ?? null) && $this->isHiddenField($args['orderBy'])) {
+            unset($args['orderBy'], $args['orderByDir']);
+        }
+
+        if (is_array($args['filter']['order'] ?? null)) {
+            $args['filter']['order'] = array_values(array_filter(
+                $args['filter']['order'],
+                fn (mixed $clause): bool => !is_array($clause) || !is_string($clause['col'] ?? null) || !$this->isHiddenField($clause['col'])
+            ));
+        }
+
+        if (is_array($args['filter']['where'] ?? null) && $this->filtersOnHiddenField($args['filter']['where'])) {
+            $args['filter']['where'] = [['col' => $this->getTableAlias().'.id', 'expr' => 'eq', 'val' => 0]];
+        }
+
+        return $args;
+    }
+
+    /**
+     * @param array<mixed> $clauses
+     */
+    private function filtersOnHiddenField(array $clauses): bool
+    {
+        foreach ($clauses as $clause) {
+            if (!is_array($clause)) {
+                continue;
+            }
+
+            $column = $clause['col'] ?? $clause['column'] ?? null;
+            if (is_string($column) && $this->isHiddenField($column)) {
+                return true;
+            }
+
+            $nested = $clause['val'] ?? $clause['value'] ?? null;
+            if (is_array($nested) && $this->filtersOnHiddenField($nested)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
      * @param string $object
      *
      * @return mixed[]
      */
     public function getEntitiesWithCustomFields($object, array $args, ?callable $resultsCallback = null): array
     {
+        $args                   = $this->removeHiddenFieldsFromListArgs($args);
         $skipOrdering           = $args['skipOrdering'] ?? false;
         [$fields, $fixedFields] = $this->getCustomFieldList($object);
         [$dq, $args]            = $this->buildCustomFieldQuery($args);

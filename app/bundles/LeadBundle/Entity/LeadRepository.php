@@ -743,6 +743,7 @@ final class LeadRepository extends CommonRepository implements CustomFieldReposi
             $this->availableSocialFields,
             $availableForSearch,
         );
+        $columns = array_values(array_filter($columns, fn (string $column): bool => !$this->isHiddenField($column)));
 
         return $this->addStandardCatchAllWhereClause($queryBuilder, $filter, $columns);
     }
@@ -768,6 +769,11 @@ final class LeadRepository extends CommonRepository implements CustomFieldReposi
         $string              = $filter->string;
         $unique              = $this->generateRandomParameterName();
         $returnParameter     = false; // returning a parameter that is not used will lead to a Doctrine error
+
+        if ($this->searchesHiddenField($command)) {
+            // Searching by a field the user may not view finds nothing, whatever the contacts hold in it
+            return [$queryBuilder->expr()->isNull('l.id'), []];
+        }
         [$expr, $parameters] = parent::addSearchCommandWhereClause($queryBuilder, $filter);
 
         // DBAL QueryBuilder does not have an expr()->not() function; boo!!
@@ -1175,10 +1181,30 @@ final class LeadRepository extends CommonRepository implements CustomFieldReposi
         ];
 
         if ([] !== $this->availableSearchFields) {
-            $commands = array_merge($commands, $this->availableSearchFields);
+            $commands = array_merge($commands, array_diff($this->availableSearchFields, $this->getHiddenFields()));
         }
 
         return array_merge($commands, parent::getSearchCommands());
+    }
+
+    private function searchesHiddenField(string $command): bool
+    {
+        if ([] === $this->getHiddenFields()) {
+            return false;
+        }
+
+        $fieldsByCommand = [
+            'mautic.core.searchcommand.name'  => ['firstname', 'lastname'],
+            'mautic.core.searchcommand.email' => ['email'],
+        ];
+
+        foreach ($fieldsByCommand as $key => $fields) {
+            if (in_array($command, [$this->translator->trans($key), $this->translator->trans($key, [], null, 'en_US')], true)) {
+                return [] !== array_intersect($fields, $this->getHiddenFields());
+            }
+        }
+
+        return $this->isHiddenField($command);
     }
 
     /**

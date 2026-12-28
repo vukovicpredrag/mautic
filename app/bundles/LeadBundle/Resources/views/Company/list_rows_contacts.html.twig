@@ -171,7 +171,7 @@
             </thead>
             <tbody>
             {% for contact in contacts %}
-                {% set fields = contact.fields %}
+                {% set fields = leadViewableFields(contact) %}
                 <tr>
                     <td>
                         {% set hasEditAccess = securityHasEntityAccess(permissions['lead:leads:editown'], permissions['lead:leads:editother'], contact.permissionUser()) %}
@@ -219,7 +219,7 @@
                             <div class="small">{{ htmlEntityDecode(contact.secondaryIdentifier)|purify }}</div>
                         </a>
                     </td>
-                    <td class="visible-md visible-lg">{{ fields.core.email.value|purify }}</td>
+                    <td class="visible-md visible-lg">{{ fields.core.email.value|default('')|purify }}</td>
                     <td class="visible-md visible-lg">
                         {% set flag = fields.core.country is defined and fields.core.country.value is not empty ? assetGetCountryFlag(fields.core.country.value) : '' %}
                         {% if flag is not empty %}

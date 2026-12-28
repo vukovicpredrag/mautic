@@ -5,11 +5,16 @@ namespace Mautic\LeadBundle\Controller\Api;
 use Doctrine\ORM\Tools\Pagination\Paginator;
 use Mautic\CoreBundle\Cache\ResultCacheOptions;
 use Mautic\CoreBundle\Helper\Serializer;
+use Mautic\CoreBundle\Helper\UserHelper;
 use Mautic\LeadBundle\Entity\Company;
 use Mautic\LeadBundle\Entity\CustomFieldEntityInterface;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadField;
+use Mautic\LeadBundle\FieldPermission\CompanyFieldPermissionObject;
+use Mautic\LeadBundle\FieldPermission\ContactFieldPermissionObject;
+use Mautic\LeadBundle\FieldPermission\FormFieldRestrictor;
 use Mautic\LeadBundle\Model\FieldModel;
+use Mautic\UserBundle\FieldPermission\FieldPermissionChecker;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
@@ -21,13 +26,25 @@ trait CustomFieldsApiControllerTrait
 
     private FieldModel $customFieldsFieldModel;
 
+    private FieldPermissionChecker $customFieldsPermissionChecker;
+
+    private FormFieldRestrictor $customFieldsFormFieldRestrictor;
+
+    private UserHelper $customFieldsUserHelper;
+
     #[Required]
     public function autowireCustomFieldsApiControllerTrait(
         FieldModel $customFieldsFieldModel,
         RequestStack $requestStack,
+        FieldPermissionChecker $customFieldsPermissionChecker,
+        FormFieldRestrictor $customFieldsFormFieldRestrictor,
+        UserHelper $customFieldsUserHelper,
     ): void {
         $this->customFieldsFieldModel = $customFieldsFieldModel;
         $this->requestStack = $requestStack;
+        $this->customFieldsPermissionChecker = $customFieldsPermissionChecker;
+        $this->customFieldsFormFieldRestrictor = $customFieldsFormFieldRestrictor;
+        $this->customFieldsUserHelper = $customFieldsUserHelper;
     }
 
     /**
@@ -84,7 +101,12 @@ trait CustomFieldsApiControllerTrait
             // too risky to hotfix
             $fields = $this->fixNumbers($fields);
 
-            $entity->setFields($fields);
+            // The "all" key is keyed by alias like a group is, so the fields the user may not view leave it too
+            $entity->setFields($this->customFieldsPermissionChecker->removeHiddenFromGroups(
+                $this->getFieldPermissionObject(),
+                $fields,
+                $this->customFieldsUserHelper->getUser()
+            ));
         }
     }
 
@@ -163,7 +185,10 @@ trait CustomFieldsApiControllerTrait
         );
         \assert($fields instanceof Paginator);
 
-        $this->fieldCache[$object] = ['fields' => $fields->getIterator()];
+        /** @var iterable<array<string, mixed>> $fieldArrays the fields are hydrated as arrays */
+        $fieldArrays = $fields->getIterator();
+
+        $this->fieldCache[$object] = ['fields' => $this->customFieldsFormFieldRestrictor->restrict($fieldArrays, $this->customFieldsUserHelper->getUser())];
 
         return $this->fieldCache[$object];
     }
@@ -209,6 +234,18 @@ trait CustomFieldsApiControllerTrait
             unset($parameters['overwriteWithBlank']);
         }
 
+        // A field the user may not edit keeps its value whatever the request holds for it
+        $parameters = $this->customFieldsPermissionChecker->removeReadOnly(
+            $this->getFieldPermissionObject(),
+            $parameters,
+            $this->customFieldsUserHelper->getUser()
+        );
+
         $this->model->setFieldValues($entity, $parameters, $overwriteWithBlank);
+    }
+
+    private function getFieldPermissionObject(): string
+    {
+        return 'company' === $this->entityNameOne ? CompanyFieldPermissionObject::NAME : ContactFieldPermissionObject::NAME;
     }
 }

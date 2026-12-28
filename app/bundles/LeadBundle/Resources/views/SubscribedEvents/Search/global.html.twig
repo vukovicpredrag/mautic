@@ -4,7 +4,7 @@
     </a>
 {% else %}
 <div class="d-flex align-items-center">
-    {% set fields = item.fields %}
+    {% set fields = leadViewableFields(item) %}
     <span class="float-start me-12 pt-5">
         <span class="gsearch--results-profile__img gsearch--results-profile__img--sm img-wrapper"><img src="{{ gravatarGetImage(fields.core.email.value|default(''), '100') }}" /></span>
     </span>

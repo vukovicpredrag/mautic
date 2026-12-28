@@ -3,7 +3,7 @@
     - contact
     - noContactList
 #}
-{% set fields = contact.fields %}
+{% set fields = leadViewableFields(contact) %}
 {% set color = contact.color|default('a0acb8') %}
 {% set img = leadGetAvatar(contact) %}
 <div class="shuffle shuffle-item col-sm-6 col-lg-4 contact-cards">

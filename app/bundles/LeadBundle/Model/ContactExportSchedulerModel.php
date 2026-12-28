@@ -15,7 +15,9 @@ use Mautic\CoreBundle\Translation\Translator;
 use Mautic\EmailBundle\Helper\MailHelper;
 use Mautic\LeadBundle\Entity\ContactExportScheduler;
 use Mautic\LeadBundle\Entity\ContactExportSchedulerRepository;
+use Mautic\LeadBundle\FieldPermission\ContactFieldPermissionObject;
 use Mautic\UserBundle\Entity\User;
+use Mautic\UserBundle\FieldPermission\FieldPermissionChecker;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -51,6 +53,7 @@ final class ContactExportSchedulerModel extends AbstractCommonModel
         LoggerInterface $mauticLogger,
         CoreParametersHelper $coreParametersHelper,
         private readonly ContactExportSchedulerRepository $contactExportSchedulerRepository,
+        private readonly FieldPermissionChecker $fieldPermissionChecker,
     ) {
         parent::__construct($em, $security, $dispatcher, $router, $translator, $userHelper, $mauticLogger, $coreParametersHelper);
     }
@@ -144,7 +147,11 @@ final class ContactExportSchedulerModel extends AbstractCommonModel
     {
         $data            = $contactExportScheduler->getData();
         $fileType        = $data['fileType'];
-        $resultsCallback = fn (array $contact): array => $contact;
+        // The file is made later and by nobody, so the user who asked for it is the one whose permissions count
+        $user            = $contactExportScheduler->getUser();
+        $resultsCallback = fn (array $contact): array => $user instanceof User
+            ? $this->fieldPermissionChecker->removeHidden(ContactFieldPermissionObject::NAME, $contact, $user)
+            : $contact;
         $iterator        = new IteratorExportDataModel(
             $this->leadModel,
             $data,

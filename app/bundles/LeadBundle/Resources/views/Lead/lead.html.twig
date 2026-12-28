@@ -419,8 +419,10 @@
                     <br>
                 </address>
 
+                {% if fields.core.email is defined %}
                 <h6 class="fw-semibold">{{ 'mautic.core.type.email'|trans }}</h6>
                 <p class="text-secondary">{{ fields.core.email.value|purify }}</p>
+                {% endif %}
 
                 {% if fields.core.phone is defined %}
                     <h6 class="fw-semibold">{{ 'mautic.lead.field.type.tel.home'|trans }}</h6>

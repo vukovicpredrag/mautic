@@ -37,6 +37,8 @@ use Mautic\LeadBundle\Event\ContactExportEvent;
 use Mautic\LeadBundle\Event\ContactExportScheduledEvent;
 use Mautic\LeadBundle\Field\CustomFieldFindReplace;
 use Mautic\LeadBundle\Field\DTO\CustomFieldFindReplaceCriteria;
+use Mautic\LeadBundle\FieldPermission\ContactFieldPermissionObject;
+use Mautic\LeadBundle\FieldPermission\FormFieldRestrictor;
 use Mautic\LeadBundle\Form\Type\BatchType;
 use Mautic\LeadBundle\Form\Type\ContactGroupPointsType;
 use Mautic\LeadBundle\Form\Type\DncType;
@@ -58,6 +60,7 @@ use Mautic\PluginBundle\Helper\IntegrationHelper;
 use Mautic\PointBundle\Model\PointGroupModel;
 use Mautic\StageBundle\Model\StageModel;
 use Mautic\UserBundle\Entity\UserRepository;
+use Mautic\UserBundle\FieldPermission\FieldPermissionChecker;
 use Mautic\UserBundle\Model\UserModel;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Form\FormError;
@@ -109,6 +112,10 @@ final class LeadController extends AbstractFormController
 
     private LeadDeviceRepository $leadDeviceRepository;
 
+    private FieldPermissionChecker $fieldPermissionChecker;
+
+    private FormFieldRestrictor $formFieldRestrictor;
+
     #[Required]
     public function autowireLeadController(
         LeadModel $leadModel,
@@ -127,7 +134,11 @@ final class LeadController extends AbstractFormController
         EmailRepository $emailRepository,
         IntegrationEntityRepository $integrationEntityRepository,
         LeadDeviceRepository $leadDeviceRepository,
+        FieldPermissionChecker $fieldPermissionChecker,
+        FormFieldRestrictor $formFieldRestrictor,
     ): void {
+        $this->fieldPermissionChecker = $fieldPermissionChecker;
+        $this->formFieldRestrictor = $formFieldRestrictor;
         $this->leadModel = $leadModel;
         $this->stageModel = $stageModel;
         $this->leadListModel = $leadListModel;
@@ -302,7 +313,7 @@ final class LeadController extends AbstractFormController
             [
                 'viewParameters' => [
                     'searchValue'      => $search,
-                    'columns'          => $contactColumnsDictionary->getColumns(),
+                    'columns'          => $this->fieldPermissionChecker->removeHidden(ContactFieldPermissionObject::NAME, $contactColumnsDictionary->getColumns(), $this->user),
                     'items'            => $leads,
                     'page'             => $page,
                     'totalItems'       => $count,
@@ -456,7 +467,7 @@ final class LeadController extends AbstractFormController
             $this->throwAccessDenied();
         }
 
-        $fields            = $lead->getFields();
+        $fields            = $this->fieldPermissionChecker->removeHiddenFromGroups(ContactFieldPermissionObject::NAME, $lead->getFields(), $this->user);
         $socialProfiles    = $integrationHelper->getUserProfiles($lead, $fields);
         $socialProfileUrls = $integrationHelper->getSocialProfileUrlRegex(false);
 
@@ -546,7 +557,10 @@ final class LeadController extends AbstractFormController
         $page        = $request->getSession()->get('mautic.lead.page', 1);
         $inQuickForm = (bool) ($request->attributes->all()['qf'] ?? $request->query->all()['qf'] ?? $request->request->all()['qf'] ?? false);
         $action      = $this->generateUrl('mautic_contact_action', array_filter(['objectAction' => 'new', 'qf' => $inQuickForm ? 1 : null]));
-        $fields      = $inQuickForm ? $this->getQuickAddFields() : $this->leadFieldModel->getPublishedFieldArrays('lead');
+        $fields      = $this->formFieldRestrictor->restrict(
+            $inQuickForm ? $this->getQuickAddFields() : $this->leadFieldModel->getPublishedFieldArrays('lead'),
+            $this->user
+        );
         $form        = $this->leadModel->createForm($lead, $action, ['fields' => $fields, 'isShortForm' => $inQuickForm]);
 
         // /Check for a submitted form and process it
@@ -574,7 +588,7 @@ final class LeadController extends AbstractFormController
                         }
                     }
 
-                    $this->leadModel->setFieldValues($lead, $data, true);
+                    $this->leadModel->setFieldValues($lead, $this->fieldPermissionChecker->removeReadOnly(ContactFieldPermissionObject::NAME, $data, $this->user), true);
 
                     // form is valid so process the data
                     $lead->setManipulator(new LeadManipulator(
@@ -797,7 +811,7 @@ final class LeadController extends AbstractFormController
         }
 
         $action         = $this->generateUrl('mautic_contact_action', ['objectAction' => 'edit', 'objectId' => $objectId]);
-        $fields = $this->leadFieldModel->getPublishedFieldArrays('lead');
+        $fields = $this->formFieldRestrictor->restrict($this->leadFieldModel->getPublishedFieldArrays('lead'), $this->user);
         $form   = $this->leadModel->createForm($lead, $action, ['fields' => $fields]);
 
         // /Check for a submitted form and process it
@@ -823,7 +837,7 @@ final class LeadController extends AbstractFormController
                             $companies = [$companies];
                         }
                     }
-                    $this->leadModel->setFieldValues($lead, $data, true);
+                    $this->leadModel->setFieldValues($lead, $this->fieldPermissionChecker->removeReadOnly(ContactFieldPermissionObject::NAME, $data, $this->user), true);
 
                     // form is valid so process the data
                     $lead->setManipulator(new LeadManipulator(
@@ -909,7 +923,8 @@ final class LeadController extends AbstractFormController
                 'viewParameters' => [
                     'form'   => $form->createView(),
                     'lead'   => $lead,
-                    'fields' => $lead->getFields(), // pass in the lead fields as they are already organized by ['group']['alias']
+                    // pass in the lead fields as they are already organized by ['group']['alias']
+                    'fields' => $this->fieldPermissionChecker->removeHiddenFromGroups(ContactFieldPermissionObject::NAME, $lead->getFields(), $this->user),
                 ],
                 'contentTemplate' => '@MauticLead/Lead/form.html.twig',
                 'passthroughVars' => [
@@ -2265,7 +2280,7 @@ final class LeadController extends AbstractFormController
         $iterator = new IteratorExportDataModel(
             $this->leadModel,
             $args,
-            fn (array $contact): array => $contact,
+            fn (array $contact): array => $this->fieldPermissionChecker->removeHidden(ContactFieldPermissionObject::NAME, $contact, $this->user),
             false,
             $this->leadModel->getExportRows(...)
         );
@@ -2310,7 +2325,7 @@ final class LeadController extends AbstractFormController
             return $this->notFound();
         }
 
-        $contactFields = $lead->getProfileFields();
+        $contactFields = $this->fieldPermissionChecker->removeHidden(ContactFieldPermissionObject::NAME, $lead->getProfileFields(), $this->user);
         $args          = [];
         $args[]        = [
             'lead'          => $contactId,
@@ -2329,7 +2344,7 @@ final class LeadController extends AbstractFormController
             new ContactExportEvent($args, 'ContactExport')
         );
 
-        return $this->exportResultsAs($export, $dataType, 'contact_data_'.($contactFields['email'] ?: $contactFields['id']), $exportHelper);
+        return $this->exportResultsAs($export, $dataType, 'contact_data_'.(($contactFields['email'] ?? null) ?: $contactFields['id']), $exportHelper);
     }
 
     #[Route(

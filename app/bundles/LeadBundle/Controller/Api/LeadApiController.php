@@ -23,6 +23,7 @@ use Mautic\LeadBundle\Deduplicate\ContactMerger;
 use Mautic\LeadBundle\Deduplicate\Exception\SameContactException;
 use Mautic\LeadBundle\Entity\DoNotContact;
 use Mautic\LeadBundle\Entity\Lead;
+use Mautic\LeadBundle\FieldPermission\ContactFieldPermissionObject;
 use Mautic\LeadBundle\Model\DeviceModel;
 use Mautic\LeadBundle\Model\DoNotContact as DoNotContactModel;
 use Mautic\LeadBundle\Model\FieldModel;
@@ -547,6 +548,7 @@ final class LeadApiController extends CommonApiController
         $comments = InputHelper::clean($request->request->get('comments'));
 
         $this->doNotContactModel->addDncForContact($entity->getId(), $channel, $reason, $comments);
+        $this->preSerializeEntity($entity);
         $view = $this->view([$this->entityNameOne => $entity]);
 
         return $this->handleView($view);
@@ -610,6 +612,8 @@ final class LeadApiController extends CommonApiController
             return $this->badRequest();
         }
 
+        $this->preSerializeEntity($entity);
+
         if ('removeUtmTags' === $method) {
             $view = $this->view(
                 [
@@ -663,6 +667,9 @@ final class LeadApiController extends CommonApiController
      */
     protected function getNewEntity(array $params)
     {
+        // What the user may not edit neither finds an existing contact nor reaches a new one
+        $params = $this->customFieldsPermissionChecker->removeReadOnly(ContactFieldPermissionObject::NAME, $params, $this->customFieldsUserHelper->getUser());
+
         return $this->model->checkForDuplicateContact($params);
     }
 

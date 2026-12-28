@@ -2,7 +2,7 @@
   Variables
     - item
 #}
-{% set fields = item.fields %}
+{% set fields = leadViewableFields(item) %}
 <tr class="{% if highlight is defined %}warning{% endif %}">
     <td>
         {% set hasEditAccess = securityHasEntityAccess(permissions['lead:leads:editown'], permissions['lead:leads:editother'], item.permissionUser) %}
@@ -29,7 +29,7 @@
             }]) %}
         {% endif %}
 
-        {% if fields['core']['email']['value'] is not empty %}
+        {% if fields.core.email.value|default('') is not empty %}
             {% set custom = custom|merge([{
                 'attr': {
                     'data-toggle': 'ajaxmodal',

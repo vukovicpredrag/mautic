@@ -157,6 +157,7 @@ final class CompanyRepository extends CommonRepository implements CustomFieldRep
             ],
             $availableForSearch,
         );
+        $columns = array_values(array_filter($columns, fn (string $column): bool => !$this->isHiddenField($column)));
 
         return $this->addStandardCatchAllWhereClause(
             $queryBuilder,
@@ -198,6 +199,12 @@ final class CompanyRepository extends CommonRepository implements CustomFieldRep
             $expr = $queryBuilder->expr()->like($this->getTableAlias().".{$command}", ":{$unique}");
         }
 
+        if ($this->isHiddenField($command)) {
+            // Searching by a field the user may not view finds nothing, whatever the companies hold in it
+            $expr            = $queryBuilder->expr()->isNull($this->getTableAlias().'.id');
+            $returnParameter = false;
+        }
+
         if ($this->dispatcher) {
             $event = new CompanyBuildSearchEvent($filter->string, $filter->command, $unique, $filter->not, $queryBuilder);
             $this->dispatcher->dispatch($event);
@@ -230,7 +237,7 @@ final class CompanyRepository extends CommonRepository implements CustomFieldRep
             'mautic.lead.company.searchcommand.isunowned',
         ], $this->getStandardSearchCommands());
         if ([] !== $this->availableSearchFields) {
-            return array_merge($commands, $this->availableSearchFields);
+            return array_merge($commands, array_diff($this->availableSearchFields, $this->getHiddenFields()));
         }
 
         return $commands;

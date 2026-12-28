@@ -30,14 +30,17 @@ use Mautic\LeadBundle\Event\CompanySoftDeleteEvent;
 use Mautic\LeadBundle\Event\LeadChangeCompanyEvent;
 use Mautic\LeadBundle\Exception\UniqueFieldNotFoundException;
 use Mautic\LeadBundle\Field\FieldList;
+use Mautic\LeadBundle\FieldPermission\CompanyFieldPermissionObject;
 use Mautic\LeadBundle\Form\Type\CompanyType;
 use Mautic\UserBundle\Entity\User;
 use Mautic\UserBundle\Entity\UserRepository;
+use Mautic\UserBundle\FieldPermission\FieldPermissionChecker;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
+use Symfony\Contracts\Service\Attribute\Required;
 
 /**
  * @extends CommonFormModel<Company>
@@ -62,6 +65,16 @@ class CompanyModel extends CommonFormModel implements AjaxLookupModelInterface
     private iterable $fields = [];
 
     private bool $repoSetup = false;
+
+    private ?FieldPermissionChecker $fieldPermissionChecker = null;
+
+    #[Required]
+    public function autowireCompanyModel(
+        FieldPermissionChecker $fieldPermissionChecker
+    ): void
+    {
+        $this->fieldPermissionChecker = $fieldPermissionChecker;
+    }
 
     public function __construct(
         protected FieldModel $leadFieldModel,
@@ -119,6 +132,9 @@ class CompanyModel extends CommonFormModel implements AjaxLookupModelInterface
                 $searchFields = array_merge($searchFields, array_keys($groupFields));
             }
             $this->companyRepository->setAvailableSearchFields($searchFields);
+            $this->companyRepository->setHiddenFieldsResolver(
+                fn (): array => $this->fieldPermissionChecker?->getHiddenFields(CompanyFieldPermissionObject::NAME, $this->userHelper->getUser()) ?? []
+            );
         }
 
         return $this->companyRepository;

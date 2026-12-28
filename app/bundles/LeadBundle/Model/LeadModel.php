@@ -65,6 +65,7 @@ use Mautic\LeadBundle\Event\LeadTimelineEvent;
 use Mautic\LeadBundle\Exception\ImportFailedException;
 use Mautic\LeadBundle\Field\FieldList;
 use Mautic\LeadBundle\Field\FieldsWithUniqueIdentifier;
+use Mautic\LeadBundle\FieldPermission\ContactFieldPermissionObject;
 use Mautic\LeadBundle\Form\Type\LeadType;
 use Mautic\LeadBundle\Helper\CustomFieldValueHelper;
 use Mautic\LeadBundle\Helper\IdentifyCompanyHelper;
@@ -75,6 +76,7 @@ use Mautic\StageBundle\Entity\Stage;
 use Mautic\StageBundle\Entity\StageRepository;
 use Mautic\UserBundle\Entity\User;
 use Mautic\UserBundle\Entity\UserRepository;
+use Mautic\UserBundle\FieldPermission\FieldPermissionChecker;
 use Mautic\UserBundle\Security\Provider\UserProvider;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
@@ -115,6 +117,8 @@ class LeadModel extends FormModel
     protected array $availableLeadFields = [];
 
     private bool $repoSetup = false;
+
+    private ?FieldPermissionChecker $fieldPermissionChecker = null;
 
     private array $flattenedFields = [];
 
@@ -171,8 +175,10 @@ class LeadModel extends FormModel
     #[Required]
     public function autowireLeadModel(
         DoNotContact $doNotContact,
+        FieldPermissionChecker $fieldPermissionChecker,
     ): void {
         $this->doNotContact = $doNotContact;
+        $this->fieldPermissionChecker = $fieldPermissionChecker;
     }
 
     public function getRepository(): LeadRepository
@@ -191,6 +197,9 @@ class LeadModel extends FormModel
                 $searchFields = array_merge($searchFields, array_keys($groupFields));
             }
             $this->leadRepository->setAvailableSearchFields($searchFields);
+            $this->leadRepository->setHiddenFieldsResolver(
+                fn (): array => $this->fieldPermissionChecker?->getHiddenFields(ContactFieldPermissionObject::NAME, $this->userHelper->getUser()) ?? []
+            );
         }
 
         return $this->leadRepository;

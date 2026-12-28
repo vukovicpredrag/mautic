@@ -63,6 +63,45 @@ final class FieldPermissionChecker implements ResetInterface
         ));
     }
 
+    /**
+     * @template T
+     *
+     * @param array<string, T> $values by field alias
+     *
+     * @return array<string, T> without the fields of the object the user may not view
+     */
+    public function removeHidden(string $object, array $values, User $user): array
+    {
+        return array_diff_key($values, array_flip($this->getHiddenFields($object, $user)));
+    }
+
+    /**
+     * @template T
+     *
+     * @param array<string, T> $values by field alias
+     *
+     * @return array<string, T> without the fields of the object the user may not edit, hidden ones included
+     */
+    public function removeReadOnly(string $object, array $values, User $user): array
+    {
+        return array_diff_key($values, array_flip($this->getReadOnlyFields($object, $user)));
+    }
+
+    /**
+     * @param array<string, mixed> $groups fields by group and alias, as an entity with custom fields keeps them
+     *
+     * @return array<string, mixed> without the fields of the object the user may not view
+     */
+    public function removeHiddenFromGroups(string $object, array $groups, User $user): array
+    {
+        $hidden = array_flip($this->getHiddenFields($object, $user));
+
+        return array_map(
+            static fn (mixed $fields): mixed => is_array($fields) ? array_diff_key($fields, $hidden) : $fields,
+            $groups
+        );
+    }
+
     public function reset(): void
     {
         $this->restrictions = [];

@@ -23,6 +23,7 @@ use Mautic\LeadBundle\Entity\LeadRepository;
 use Mautic\LeadBundle\Entity\TagRepository;
 use Mautic\LeadBundle\Event\ListTypeaheadEvent;
 use Mautic\LeadBundle\Field\FieldsWithUniqueIdentifier;
+use Mautic\LeadBundle\FieldPermission\ContactFieldPermissionObject;
 use Mautic\LeadBundle\Form\Type\FieldType;
 use Mautic\LeadBundle\Form\Type\FilterPropertiesType;
 use Mautic\LeadBundle\Helper\FormFieldHelper;
@@ -38,6 +39,7 @@ use Mautic\LeadBundle\Segment\Stat\SegmentCampaignShare;
 use Mautic\LeadBundle\Services\ContactColumnsDictionary;
 use Mautic\LeadBundle\Services\SegmentDependencyTreeFactory;
 use Mautic\PluginBundle\Helper\IntegrationHelper;
+use Mautic\UserBundle\FieldPermission\FieldPermissionChecker;
 use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -454,7 +456,7 @@ final class AjaxController extends CommonAjaxController
     /**
      * Get the rows for new leads.
      */
-    public function getNewLeadsAction(Request $request, ContactColumnsDictionary $contactColumnsDictionary, LeadModel $model): array|JsonResponse
+    public function getNewLeadsAction(Request $request, ContactColumnsDictionary $contactColumnsDictionary, LeadModel $model, FieldPermissionChecker $fieldPermissionChecker): array|JsonResponse
     {
         $dataArray = ['success' => 0];
         $maxId     = $request->attributes->all()['maxId'] ?? $request->query->all()['maxId'] ?? $request->request->all()['maxId'] ?? null;
@@ -527,7 +529,7 @@ final class AjaxController extends CommonAjaxController
                         'security'      => $this->security,
                         'highlight'     => true,
                         'currentList'   => null,
-                        'columns'       => $contactColumnsDictionary->getColumns(),
+                        'columns'       => $fieldPermissionChecker->removeHidden(ContactFieldPermissionObject::NAME, $contactColumnsDictionary->getColumns(), $this->user),
                     ]
                 )->getContent();
                 $dataArray['indexMode'] = $indexMode;

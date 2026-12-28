@@ -12,6 +12,7 @@ use Mautic\CoreBundle\Form\Type\SelectType;
 use Mautic\CoreBundle\Form\Type\TimezoneType;
 use Mautic\CoreBundle\Helper\DateTimeHelper;
 use Mautic\LeadBundle\Exception\FieldNotFoundException;
+use Mautic\LeadBundle\FieldPermission\FormFieldRestrictor;
 use Mautic\LeadBundle\Form\FieldAliasToFqcnMap;
 use Mautic\LeadBundle\Form\Validator\Constraints\EmailAddress;
 use Mautic\LeadBundle\Helper\FormFieldHelper;
@@ -54,7 +55,8 @@ trait EntityFieldsBuildFormTrait
             $attr       = ['class' => 'form-control'];
             $properties = $field['properties'];
             $type       = $field['type'];
-            $required   = ($isObject) ? $field['isRequired'] : false;
+            $readOnly   = !empty($field[FormFieldRestrictor::READ_ONLY]);
+            $required   = $isObject && !$readOnly ? $field['isRequired'] : false;
             $alias      = $field['alias'];
             $group      = $field['group'];
 
@@ -78,7 +80,7 @@ trait EntityFieldsBuildFormTrait
                 $constraints[] = new NotBlank(
                     message: 'mautic.lead.customfield.notblank'
                 );
-            } elseif (!empty($options['ignore_required_constraints'])) {
+            } elseif (!empty($options['ignore_required_constraints']) || $readOnly) {
                 $required            = false;
                 $field['isRequired'] = false;
             }
@@ -298,6 +300,11 @@ trait EntityFieldsBuildFormTrait
 
                     $builder->add($alias, $type, $typeOptions);
                     break;
+            }
+
+            if ($readOnly) {
+                // A disabled field keeps its value whatever is submitted for it
+                $builder->get($alias)->setDisabled(true);
             }
         }
 

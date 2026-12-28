@@ -13,6 +13,8 @@ use Mautic\LeadBundle\Entity\CompanyRepository;
 use Mautic\LeadBundle\Entity\CustomFieldEntityInterface;
 use Mautic\LeadBundle\Field\CustomFieldFindReplace;
 use Mautic\LeadBundle\Field\DTO\CustomFieldFindReplaceCriteria;
+use Mautic\LeadBundle\FieldPermission\CompanyFieldPermissionObject;
+use Mautic\LeadBundle\FieldPermission\FormFieldRestrictor;
 use Mautic\LeadBundle\Form\Type\CompanyMergeType;
 use Mautic\LeadBundle\Form\Type\OwnerType;
 use Mautic\LeadBundle\Helper\CompanySearchScopeProvider;
@@ -21,6 +23,7 @@ use Mautic\LeadBundle\Model\FieldModel;
 use Mautic\LeadBundle\Model\LeadModel;
 use Mautic\LeadBundle\Services\CompanyColumnsDictionary;
 use Mautic\UserBundle\Entity\UserRepository;
+use Mautic\UserBundle\FieldPermission\FieldPermissionChecker;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -46,6 +49,10 @@ final class CompanyController extends AbstractFormController
 
     private CompanyLeadRepository $companyLeadRepository;
 
+    private FieldPermissionChecker $fieldPermissionChecker;
+
+    private FormFieldRestrictor $formFieldRestrictor;
+
     #[Required]
     public function autowireCompanyController(
         LeadModel $leadModel,
@@ -54,7 +61,11 @@ final class CompanyController extends AbstractFormController
         CompanyRepository $companyRepository,
         UserRepository $userRepository,
         CompanyLeadRepository $companyLeadRepository,
+        FieldPermissionChecker $fieldPermissionChecker,
+        FormFieldRestrictor $formFieldRestrictor,
     ): void {
+        $this->fieldPermissionChecker = $fieldPermissionChecker;
+        $this->formFieldRestrictor = $formFieldRestrictor;
         $this->leadModel = $leadModel;
         $this->companyModel = $companyModel;
         $this->fieldModel = $fieldModel;
@@ -196,7 +207,7 @@ final class CompanyController extends AbstractFormController
                 'viewParameters' => [
                     'searchValue' => $search,
                     'leadCounts'  => $leadCounts,
-                    'columns'     => $companyColumnsDictionary->getColumns(),
+                    'columns'     => $this->fieldPermissionChecker->removeHidden(CompanyFieldPermissionObject::NAME, $companyColumnsDictionary->getColumns(), $this->user),
                     'items'       => $companies,
                     'page'        => $page,
                     'limit'       => $limit,
@@ -392,7 +403,7 @@ final class CompanyController extends AbstractFormController
                 ? ($company['updateSelect'] ?? false)
                 : $request->attributes->all()['updateSelect'] ?? $request->query->all()['updateSelect'] ?? $request->request->all()['updateSelect'] ?? false
         );
-        $fields = $this->fieldModel->getPublishedFieldArrays('company');
+        $fields = $this->formFieldRestrictor->restrict($this->fieldModel->getPublishedFieldArrays('company'), $this->user);
         $form   = $this->companyModel->createForm($entity, $action, ['fields' => $fields, 'update_select' => $updateSelect]);
 
         $viewParameters = ['page' => $page];
@@ -411,7 +422,7 @@ final class CompanyController extends AbstractFormController
                     foreach ($form as $f) {
                         $data[$f->getName()] = $f->getData();
                     }
-                    $this->companyModel->setFieldValues($entity, $data, true);
+                    $this->companyModel->setFieldValues($entity, $this->fieldPermissionChecker->removeReadOnly(CompanyFieldPermissionObject::NAME, $data, $this->user), true);
                     // form is valid so process the data
                     $this->companyModel->saveEntity($entity);
 
@@ -561,7 +572,7 @@ final class CompanyController extends AbstractFormController
         $updateSelect = 'POST' === $method
             ? ($company['updateSelect'] ?? false)
             : $request->attributes->all()['updateSelect'] ?? $request->query->all()['updateSelect'] ?? $request->request->all()['updateSelect'] ?? false;
-        $fields = $this->fieldModel->getPublishedFieldArrays('company');
+        $fields = $this->formFieldRestrictor->restrict($this->fieldModel->getPublishedFieldArrays('company'), $this->user);
         $form   = $this->companyModel->createForm(
             $entity,
             $action,
@@ -580,7 +591,7 @@ final class CompanyController extends AbstractFormController
                         $data[$f->getName()] = $f->getData();
                     }
 
-                    $this->companyModel->setFieldValues($entity, $data, true);
+                    $this->companyModel->setFieldValues($entity, $this->fieldPermissionChecker->removeReadOnly(CompanyFieldPermissionObject::NAME, $data, $this->user), true);
 
                     // form is valid so process the data
                     $this->companyModel->saveEntity($entity, $this->getFormButton($form, ['buttons', 'save'])->isClicked());
@@ -746,7 +757,7 @@ final class CompanyController extends AbstractFormController
             $this->throwAccessDenied();
         }
 
-        $fields = $company->getFields();
+        $fields = $this->fieldPermissionChecker->removeHiddenFromGroups(CompanyFieldPermissionObject::NAME, $company->getFields(), $this->user);
 
         return $this->delegateView(
             [
@@ -1348,7 +1359,7 @@ final class CompanyController extends AbstractFormController
             return $this->notFound();
         }
 
-        $companyFields = $company->getProfileFields();
+        $companyFields = $this->fieldPermissionChecker->removeHidden(CompanyFieldPermissionObject::NAME, $company->getProfileFields(), $this->user);
         $export        = [];
         foreach ($companyFields as $alias=>$companyField) {
             $export[] = [
@@ -1357,6 +1368,6 @@ final class CompanyController extends AbstractFormController
             ];
         }
 
-        return $this->exportResultsAs($export, $dataType, 'company_data_'.($companyFields['companyemail'] ?: $companyFields['id']), $exportHelper);
+        return $this->exportResultsAs($export, $dataType, 'company_data_'.(($companyFields['companyemail'] ?? null) ?: $companyFields['id']), $exportHelper);
     }
 }
