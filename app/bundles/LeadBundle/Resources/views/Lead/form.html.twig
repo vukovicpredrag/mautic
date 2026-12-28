@@ -11,7 +11,7 @@
 {% block headerTitle %}
   {% if lead.id %}
     {{ 'mautic.lead.lead.header.edit'|trans({
-        '%name%': lead.primaryIdentifier|trans,
+        '%name%': leadPrimaryIdentifier(lead),
     }) }}
       {{ customContent('lead.name.after', _context) }}
   {% else %}
@@ -66,6 +66,7 @@
                                               <hr class="mnr-md mnl-md">
                                           </div>
                                       {% endif %}
+                                      {% if form.email is defined %}
                                       <div class="form-group mb-0">
                         {{ form_label(form.email, null, {'label_attr': {'class': 'form-label mb-5'}}) }}
                                           <div class="row">
@@ -75,6 +76,7 @@
                                           </div>
                                       </div>
                                       <hr class="mnr-md mnl-md">
+                                      {% endif %}
                                       <div class="form-group mb-0">
                                           <label>{{ 'mautic.company.company'|trans }}</label>
                                           <div class="row">

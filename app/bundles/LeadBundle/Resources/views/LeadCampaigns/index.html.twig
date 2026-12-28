@@ -4,7 +4,7 @@
     - campaigns
 #}
 {% set leadId = lead.id %}
-{% set leadName = lead.primaryIdentifier %}
+{% set leadName = leadPrimaryIdentifier(lead) %}
 {% if campaigns is not empty %}
 <ul class="list-group">
     {% for c in campaigns %}

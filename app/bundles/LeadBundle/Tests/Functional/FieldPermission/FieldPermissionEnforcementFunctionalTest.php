@@ -67,6 +67,66 @@ final class FieldPermissionEnforcementFunctionalTest extends MauticMysqlTestCase
         $this->assertStringContainsString('Head of Secrets', (string) $this->client->getResponse()->getContent());
     }
 
+    /**
+     * @param string[] $hidden
+     * @param string[] $shown
+     * @param string[] $notShown
+     */
+    #[DataProvider('hiddenNameProvider')]
+    public function testAContactIsNamedOnlyByWhatTheRoleMayView(array $hidden, array $shown, array $notShown): void
+    {
+        $contact = $this->createContact();
+        // Names no country, state or timezone of the form has, so that finding one means the contact gave it away
+        $contact->setFirstname('Xanthe');
+        $contact->setLastname('Santos');
+        $contact->setCompany('Acme Corp');
+        $contact->setCity('Quillota');
+        $this->em->persist($contact);
+        $this->em->flush();
+
+        $role = $this->createSavedRole();
+        self::getContainer()->get(FieldPermissionModel::class)->savePermissions($role, [
+            ContactFieldPermissionObject::NAME => array_fill_keys($hidden, ['view' => false]),
+        ]);
+        $this->loginUserOfRole($role);
+
+        $pages = [
+            '/s/contacts/view/'.$contact->getId(),
+            '/s/contacts/edit/'.$contact->getId(),
+            '/s/contacts?view=list',
+            '/s/contacts?view=grid',
+        ];
+
+        foreach ($pages as $page) {
+            $this->client->request(Request::METHOD_GET, $page);
+            $this->assertResponseIsSuccessful($page);
+            $content = (string) $this->client->getResponse()->getContent();
+
+            foreach ($shown as $text) {
+                $this->assertStringContainsString(str_replace('%id%', (string) $contact->getId(), $text), $content, $page);
+            }
+
+            foreach ($notShown as $text) {
+                $this->assertStringNotContainsString($text, $content, $page);
+            }
+        }
+    }
+
+    /**
+     * @return iterable<string, array{string[], string[], string[]}>
+     */
+    public static function hiddenNameProvider(): iterable
+    {
+        yield 'the last name is hidden' => [['lastname'], ['Xanthe'], ['Santos']];
+        yield 'the name is hidden, the company names the contact' => [['firstname', 'lastname'], ['Acme Corp'], ['Xanthe', 'Santos']];
+        yield 'all that names a contact is hidden' => [
+            ['firstname', 'lastname', 'company', 'email'],
+            ['Contact #%id%'],
+            ['Xanthe', 'Santos', 'Acme Corp', 'maria@example.com'],
+        ];
+        yield 'the city is hidden' => [['city'], ['Xanthe Santos'], ['Quillota']];
+    }
+
     public function testTheContactFormShowsNoHiddenFieldAndLocksAViewOnlyOne(): void
     {
         $contact = $this->createContact();
@@ -467,6 +527,11 @@ final class FieldPermissionEnforcementFunctionalTest extends MauticMysqlTestCase
         $role = $this->createSavedRole();
         $this->restrictRole($role);
 
+        return $this->loginUserOfRole($role);
+    }
+
+    private function loginUserOfRole(Role $role): User
+    {
         $user = $this->createUser($role, 'restricted@example.com', self::PASSWORD);
         $this->em->flush();
 

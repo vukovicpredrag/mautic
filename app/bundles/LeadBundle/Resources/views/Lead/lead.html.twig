@@ -8,14 +8,14 @@
 {% block mauticContent %}lead{% endblock %}
 
 {% set isAnonymous = lead.isAnonymous %}
-{% set leadName = lead.isAnonymous ? lead.primaryIdentifier|trans : lead.primaryIdentifier %}
+{% set leadName = leadPrimaryIdentifier(lead) %}
 
 {% set flag = fields.core.country is defined and fields.core.country.value is not empty ? assetGetCountryFlag(fields.core.country.value) : '' %}
 {% set groups = fields|keys %}
 
 {% block headerTitle %}
     <div class="float-start mt-5"><span class="span-block">{{ htmlEntityDecode(leadName)|purify }}</span><span class="span-block small ms-12">
-    {{ htmlEntityDecode(lead.secondaryIdentifier)|purify }}</span></div>
+    {{ htmlEntityDecode(leadSecondaryIdentifier(lead))|purify }}</span></div>
     {{ customContent('lead.name.after', _context) }}
 {% endblock %}
 
@@ -69,7 +69,7 @@
             'attr': {
                 'data-toggle': 'ajaxmodal',
                 'data-target': '#MauticSharedModal',
-                'data-header': 'mautic.lead.lead.header.contact.frequency'|trans({'%name%': lead.primaryIdentifier|e}),
+                'data-header': 'mautic.lead.lead.header.contact.frequency'|trans({'%name%': leadName|e}),
                 'href': path('mautic_contact_action', {'objectId': lead.id, 'objectAction': 'contactFrequency'}),
             },
             'btnText': 'mautic.lead.contact.frequency'|trans,
@@ -95,7 +95,7 @@
             'attr': {
                 'data-toggle': 'ajaxmodal',
                 'data-target': '#MauticSharedModal',
-                'data-header': 'mautic.lead.lead.header.campaigns'|trans({'%name%': lead.primaryIdentifier|e}),
+                'data-header': 'mautic.lead.lead.header.campaigns'|trans({'%name%': leadName|e}),
                 'data-footer': 'false',
                 'href': path('mautic_contact_action', {'objectId': lead.id, 'objectAction': 'campaign'}),
             },
@@ -109,7 +109,7 @@
             'attr': {
                 'data-toggle': 'ajaxmodal',
                 'data-target': '#MauticSharedModal',
-                'data-header': 'mautic.lead.lead.header.merge'|trans({'%name%': lead.primaryIdentifier|e}),
+                'data-header': 'mautic.lead.lead.header.merge'|trans({'%name%': leadName|e}),
                 'href': path('mautic_contact_action', {'objectId': lead.id, 'objectAction': 'merge'}),
             },
             'btnText': 'mautic.lead.merge'|trans,
@@ -414,7 +414,7 @@
                 <address class="text-secondary">
                     {% if fields.core.address1 is defined %}{{ fields.core.address1.value|purify }}<br>{% endif %}
                     {% if fields.core.address2 is defined %}{{ fields.core.address2.value|purify }}<br>{% endif %}
-                    {{ lead.location|purify }}
+                    {{ leadLocation(lead)|purify }}
                     {% if fields.core.zipcode is defined %}{{ fields.core.zipcode.value|purify }}{% endif %}
                     <br>
                 </address>
