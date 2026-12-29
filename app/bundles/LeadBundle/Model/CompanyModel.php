@@ -751,6 +751,10 @@ class CompanyModel extends CommonFormModel implements AjaxLookupModelInterface
      */
     public function import(array $fields, array $data, $owner = null, bool $skipIfExists = false, bool $createNew = true): bool
     {
+        // The import runs as the user who started it and skips a column matched with a field that user may not edit
+        $readOnly = $this->fieldPermissionChecker?->getReadOnlyFields(CompanyFieldPermissionObject::NAME, $this->userHelper->getUser()) ?? [];
+        $fields   = array_filter($fields, static fn (mixed $alias): bool => !in_array($alias, $readOnly, true));
+
         $company = $this->importCompany($fields, $data, $owner, false, $skipIfExists, $createNew);
 
         if (null === $company) {

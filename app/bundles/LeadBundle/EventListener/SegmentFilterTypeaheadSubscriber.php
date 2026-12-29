@@ -4,10 +4,14 @@ declare(strict_types=1);
 
 namespace Mautic\LeadBundle\EventListener;
 
+use Mautic\CoreBundle\Helper\UserHelper;
 use Mautic\LeadBundle\Event\ListTypeaheadEvent;
+use Mautic\LeadBundle\FieldPermission\CompanyFieldPermissionObject;
+use Mautic\LeadBundle\FieldPermission\ContactFieldPermissionObject;
 use Mautic\LeadBundle\Model\CompanyModel;
 use Mautic\LeadBundle\Model\FieldModel;
 use Mautic\LeadBundle\Model\LeadModel;
+use Mautic\UserBundle\FieldPermission\FieldPermissionChecker;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 
 final readonly class SegmentFilterTypeaheadSubscriber
@@ -16,6 +20,8 @@ final readonly class SegmentFilterTypeaheadSubscriber
         private LeadModel $leadModel,
         private FieldModel $fieldModel,
         private CompanyModel $companyModel,
+        private FieldPermissionChecker $fieldPermissionChecker,
+        private UserHelper $userHelper,
     ) {
     }
 
@@ -102,6 +108,15 @@ final readonly class SegmentFilterTypeaheadSubscriber
         $filter     = $event->getFilter();
 
         $field      = $this->fieldModel->getEntityByAlias($fieldAlias);
+
+        if (in_array($field->getObject(), [ContactFieldPermissionObject::NAME, CompanyFieldPermissionObject::NAME], true)
+            && !$this->fieldPermissionChecker->canView((string) $field->getObject(), $fieldAlias, $this->userHelper->getUser())) {
+            // The values other contacts hold in a field are not suggested to a user who may not view the field
+            $event->setDataArray([]);
+            $event->stopPropagation();
+
+            return;
+        }
 
         $dataArray = [];
         if ('lookup' === $field->getType() && !empty($field->getProperties()['list'])) {

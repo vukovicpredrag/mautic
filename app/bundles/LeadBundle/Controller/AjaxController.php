@@ -24,6 +24,7 @@ use Mautic\LeadBundle\Entity\TagRepository;
 use Mautic\LeadBundle\Event\ListTypeaheadEvent;
 use Mautic\LeadBundle\Field\FieldsWithUniqueIdentifier;
 use Mautic\LeadBundle\FieldPermission\ContactFieldPermissionObject;
+use Mautic\LeadBundle\FieldPermission\ViewableContact;
 use Mautic\LeadBundle\Form\Type\FieldType;
 use Mautic\LeadBundle\Form\Type\FilterPropertiesType;
 use Mautic\LeadBundle\Helper\FormFieldHelper;
@@ -132,7 +133,7 @@ final class AjaxController extends CommonAjaxController
         return $this->sendJsonResponse($results);
     }
 
-    public function getLeadIdsByFieldValueAction(Request $request): JsonResponse
+    public function getLeadIdsByFieldValueAction(Request $request, FieldPermissionChecker $fieldPermissionChecker, ViewableContact $viewableContact): JsonResponse
     {
         $field     = InputHelper::clean($request->query->get('field'));
         $value     = InputHelper::clean($request->query->all()['value'] ?? '');
@@ -141,22 +142,15 @@ final class AjaxController extends CommonAjaxController
 
         $allowedFields = array_keys($this->fieldsWithUniqueIdentifier->getFieldsWithUniqueIdentifier(['object' => 'lead']));
 
-        if ($field && $value && in_array($field, $allowedFields, true)) {
+        if ($field && $value && in_array($field, $allowedFields, true)
+            && $fieldPermissionChecker->canView(ContactFieldPermissionObject::NAME, $field, $this->user)) {
             $leads                      = $this->leadRepository->getLeadsByFieldValue($field, $value, $ignore);
             $dataArray['existsMessage'] = $this->translator->trans('mautic.lead.exists.by.field').': ';
 
             foreach ($leads as $lead) {
                 $fields = $this->leadRepository->getFieldValues($lead->getId());
                 $lead->setFields($fields);
-                $name = $lead->getName();
-
-                if (!$name) {
-                    $name = $lead->getEmail();
-                }
-
-                if (!$name) {
-                    $name = $this->translator->trans('mautic.lead.lead.anonymous');
-                }
+                $name = $viewableContact->getPrimaryIdentifier($lead, $this->user);
 
                 $leadLink = $this->generateUrl('mautic_contact_action', ['objectAction' => 'view', 'objectId' => $lead->getId()]);
 

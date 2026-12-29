@@ -65,6 +65,7 @@ use Mautic\LeadBundle\Event\LeadTimelineEvent;
 use Mautic\LeadBundle\Exception\ImportFailedException;
 use Mautic\LeadBundle\Field\FieldList;
 use Mautic\LeadBundle\Field\FieldsWithUniqueIdentifier;
+use Mautic\LeadBundle\FieldPermission\CompanyFieldPermissionObject;
 use Mautic\LeadBundle\FieldPermission\ContactFieldPermissionObject;
 use Mautic\LeadBundle\Form\Type\LeadType;
 use Mautic\LeadBundle\Helper\CustomFieldValueHelper;
@@ -1218,6 +1219,14 @@ class LeadModel extends FormModel
     public function import(array $fields, array $data, $owner = null, $list = null, $tags = null, bool $persist = true, ?LeadEventLog $eventLog = null, $importId = null, bool $skipIfExists = false, bool $createNew = true): bool
     {
         $fields    = array_flip($fields);
+
+        // The import runs as the user who started it. A column matched with a field that user may not edit is skipped,
+        // also when it was matched before the role was kept from the field.
+        $user   = $this->userHelper->getUser();
+        $fields = array_diff_key($fields, array_flip([
+            ...$this->fieldPermissionChecker?->getReadOnlyFields(ContactFieldPermissionObject::NAME, $user) ?? [],
+            ...$this->fieldPermissionChecker?->getReadOnlyFields(CompanyFieldPermissionObject::NAME, $user) ?? [],
+        ]));
 
         // Extract company data and import separately
         // Modifies the data array

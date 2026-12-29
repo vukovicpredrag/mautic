@@ -20,13 +20,23 @@ final readonly class CustomFieldFindReplace
     }
 
     /**
+     * @param string[] $without aliases of the fields to leave out, like the ones the user may not edit
+     *
      * @return array<string,array<string,string>|string>
      */
-    public function getFieldChoices(string $object): array
+    public function getFieldChoices(string $object, array $without = []): array
     {
-        return ArrayHelper::flipArray(
-            $this->fieldList->getFieldList(true, true, ['isPublished' => true, 'object' => $object])
-        );
+        $choices = [];
+
+        foreach ($this->fieldList->getFieldList(true, true, ['isPublished' => true, 'object' => $object]) as $group => $fields) {
+            $fields = is_array($fields) ? array_diff_key($fields, array_flip($without)) : $fields;
+
+            if ([] !== $fields && !in_array($group, $without, true)) {
+                $choices[$group] = $fields;
+            }
+        }
+
+        return ArrayHelper::flipArray($choices);
     }
 
     /**

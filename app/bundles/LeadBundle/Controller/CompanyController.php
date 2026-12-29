@@ -1039,7 +1039,7 @@ final class CompanyController extends AbstractFormController
         $fieldAlias  = $data['field'] ?? null;
         $updated     = [];
 
-        if (is_string($fieldAlias) && is_array($ids)) {
+        if (is_string($fieldAlias) && is_array($ids) && $this->fieldPermissionChecker->canEdit(CompanyFieldPermissionObject::NAME, $fieldAlias, $this->user)) {
             $entities = $this->getCompanyFindReplaceEntities($request, $model, $data, $ids);
             $updated  = $this->replaceCompanyFieldValues($findReplace, $fieldAlias, $data, $entities, $model);
 
@@ -1143,7 +1143,7 @@ final class CompanyController extends AbstractFormController
                     'form' => $this->formFactory->createNamed('lead_batch_find_replace', FindReplaceType::class, [], [
                         'action'        => $route,
                         'all_items'     => $request->query->getBoolean('all'),
-                        'field_choices' => $findReplace->getFieldChoices('company'),
+                        'field_choices' => $findReplace->getFieldChoices(CompanyFieldPermissionObject::NAME, $this->fieldPermissionChecker->getReadOnlyFields(CompanyFieldPermissionObject::NAME, $this->user)),
                         'field_label'   => 'mautic.company.batch.find_replace.field',
                     ])->createView(),
                 ],

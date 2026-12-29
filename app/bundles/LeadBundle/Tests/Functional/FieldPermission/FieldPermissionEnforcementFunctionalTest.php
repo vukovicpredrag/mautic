@@ -10,16 +10,20 @@ use Mautic\LeadBundle\Entity\CompanyRepository;
 use Mautic\LeadBundle\Entity\ContactExportScheduler;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadRepository;
+use Mautic\LeadBundle\Event\ImportMappingEvent;
 use Mautic\LeadBundle\FieldPermission\CompanyFieldPermissionObject;
 use Mautic\LeadBundle\FieldPermission\ContactFieldPermissionObject;
 use Mautic\LeadBundle\Model\ContactExportSchedulerModel;
+use Mautic\LeadBundle\Model\LeadModel;
 use Mautic\UserBundle\Entity\Role;
 use Mautic\UserBundle\Entity\User;
 use Mautic\UserBundle\Model\FieldPermissionModel;
 use Mautic\UserBundle\Model\RoleModel;
+use Mautic\UserBundle\Security\UserTokenSetter;
 use Mautic\UserBundle\Tests\Traits\CreateEntityTrait;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
 /**
  * The role in these tests may not view the position of a contact and the phone of a company,
@@ -274,6 +278,106 @@ final class FieldPermissionEnforcementFunctionalTest extends MauticMysqlTestCase
             $this->assertResponseIsSuccessful();
             $this->assertCount($found, json_decode((string) $this->client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR)['companies'], $search);
         }
+    }
+
+    #[DataProvider('suggestionProvider')]
+    public function testTheValuesOfAFieldAreSuggestedOnlyWhenTheRoleMayViewIt(bool $hidden, bool $suggested): void
+    {
+        $contact = $this->createContact();
+        $contact->setTitle('Zzprofessor');
+        $this->em->persist($contact);
+        $this->em->flush();
+
+        $role = $this->createSavedRole();
+        self::getContainer()->get(FieldPermissionModel::class)->savePermissions($role, [
+            ContactFieldPermissionObject::NAME => $hidden ? ['title' => ['view' => false]] : ['position' => ['view' => false]],
+        ]);
+        $this->loginUserOfRole($role);
+
+        // Only a lookup field suggests the values other contacts hold in it
+        $this->client->request(Request::METHOD_GET, '/s/ajax', ['action' => 'lead:fieldList', 'field' => 'title', 'filter' => 'Zz']);
+
+        $this->assertResponseIsSuccessful();
+        $this->assertSame($suggested, str_contains((string) $this->client->getResponse()->getContent(), 'Zzprofessor'));
+    }
+
+    /**
+     * @return iterable<string, array{bool, bool}>
+     */
+    public static function suggestionProvider(): iterable
+    {
+        yield 'the role may view the field' => [false, true];
+        yield 'the role may not view the field' => [true, false];
+    }
+
+    public function testAContactIsNotFoundByAUniqueFieldTheRoleMayNotView(): void
+    {
+        $contact = $this->createContact();
+        $role    = $this->createSavedRole();
+        self::getContainer()->get(FieldPermissionModel::class)->savePermissions($role, [
+            ContactFieldPermissionObject::NAME => ['email' => ['view' => false]],
+        ]);
+        $this->loginUserOfRole($role);
+
+        $this->client->request(Request::METHOD_GET, '/s/ajax', ['action' => 'lead:getLeadIdsByFieldValue', 'field' => 'email', 'value' => 'maria@example.com']);
+
+        $this->assertResponseIsSuccessful();
+        $this->assertSame([], json_decode((string) $this->client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR)['items']);
+        $this->assertStringNotContainsString((string) $contact->getFirstname(), (string) $this->client->getResponse()->getContent());
+    }
+
+    public function testReplacingValuesChangesOnlyAFieldTheRoleMayEdit(): void
+    {
+        $contact = $this->createContact();
+        $this->loginRestrictedUser();
+
+        foreach (['position' => ['Head of Secrets', 'Overwritten'], 'phone' => ['555-0100', '555-9999'], 'firstname' => ['Maria', 'Renamed']] as $field => [$find, $replace]) {
+            $this->client->request(Request::METHOD_POST, '/s/contacts/batchFindReplace', [
+                'lead_batch_find_replace' => ['field' => $field, 'find' => $find, 'replace' => $replace, 'ids' => json_encode([$contact->getId()])],
+            ]);
+            $this->assertResponseIsSuccessful($field);
+        }
+
+        $saved = $this->reloadContact($contact);
+        $this->assertSame('Renamed', $saved->getFirstname());
+        $this->assertSame('Head of Secrets', $saved->getPosition());
+        $this->assertSame('555-0100', $saved->getPhone());
+
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/contacts/batchFindReplace');
+        $this->assertResponseIsSuccessful();
+        $options = $crawler->filter('select[name="lead_batch_find_replace[field]"] option')->each(static fn ($option): string => (string) $option->attr('value'));
+        $this->assertContains('firstname', $options);
+        $this->assertNotContains('position', $options);
+        $this->assertNotContains('phone', $options);
+    }
+
+    public function testAnImportFillsOnlyTheFieldsItsUserMayEdit(): void
+    {
+        $user = $this->loginRestrictedUser();
+        // As the import command does for the user who started the import
+        self::getContainer()->get(UserTokenSetter::class)->setUser((int) $user->getId());
+
+        $event = new ImportMappingEvent('contacts');
+        self::getContainer()->get(EventDispatcherInterface::class)->dispatch($event);
+        $this->assertArrayHasKey('firstname', $event->fields['mautic.lead.contact']);
+        $this->assertArrayNotHasKey('position', $event->fields['mautic.lead.contact']);
+        $this->assertArrayNotHasKey('phone', $event->fields['mautic.lead.contact']);
+        $this->assertArrayHasKey('companywebsite', $event->fields['mautic.lead.company']);
+        $this->assertArrayNotHasKey('companyphone', $event->fields['mautic.lead.company']);
+
+        // The columns are matched as they could be before the role was kept from the fields
+        self::getContainer()->get(LeadModel::class)->import(
+            ['Email' => 'email', 'Name' => 'firstname', 'Job' => 'position', 'Phone' => 'phone'],
+            ['Email' => 'imported@example.com', 'Name' => 'Imported', 'Job' => 'Smuggled', 'Phone' => '555-9999']
+        );
+
+        $this->em->clear();
+        $found = self::getContainer()->get(LeadRepository::class)->getContactsByEmail('imported@example.com');
+        $this->assertCount(1, $found);
+        $saved = array_first($found);
+        $this->assertSame('Imported', $saved->getFirstname());
+        $this->assertNull($saved->getPosition());
+        $this->assertNull($saved->getPhone());
     }
 
     public function testTheApiLeavesOutAFieldTheRoleMayNotView(): void

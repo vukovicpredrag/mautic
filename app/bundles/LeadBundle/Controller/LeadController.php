@@ -2042,7 +2042,7 @@ final class LeadController extends AbstractFormController
         $fieldAlias  = $data['field'] ?? null;
         $updated     = [];
 
-        if (is_string($fieldAlias) && is_array($ids)) {
+        if (is_string($fieldAlias) && is_array($ids) && $this->fieldPermissionChecker->canEdit(ContactFieldPermissionObject::NAME, $fieldAlias, $this->user)) {
             $entities = $this->getContactFindReplaceEntities($request, $model, $data, $ids, $permissions);
             $updated  = $this->replaceContactFieldValues($findReplace, $fieldAlias, $data, $entities, $model);
 
@@ -2147,7 +2147,7 @@ final class LeadController extends AbstractFormController
                     'form' => $this->formFactory->createNamed('lead_batch_find_replace', FindReplaceType::class, [], [
                         'action'        => $route,
                         'all_items'     => $request->query->getBoolean('all'),
-                        'field_choices' => $findReplace->getFieldChoices('lead'),
+                        'field_choices' => $findReplace->getFieldChoices(ContactFieldPermissionObject::NAME, $this->fieldPermissionChecker->getReadOnlyFields(ContactFieldPermissionObject::NAME, $this->user)),
                         'field_label'   => 'mautic.lead.batch.find_replace.field',
                     ])->createView(),
                 ],
