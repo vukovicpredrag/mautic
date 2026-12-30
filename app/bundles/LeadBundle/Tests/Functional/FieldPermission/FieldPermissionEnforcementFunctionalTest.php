@@ -380,6 +380,42 @@ final class FieldPermissionEnforcementFunctionalTest extends MauticMysqlTestCase
         $this->assertNull($saved->getPhone());
     }
 
+    public function testTheAuditLogOfAContactLeavesOutAFieldTheRoleMayNotView(): void
+    {
+        $contact = new Lead();
+        $contact->setEmail('logged@example.com');
+        $contact->addUpdatedField('position', 'Head of Secrets');
+        $contact->addUpdatedField('phone', '555-0100');
+        self::getContainer()->get(LeadModel::class)->saveEntity($contact);
+
+        // An administrator reads both values in the entry of the change
+        $this->client->request(Request::METHOD_GET, '/s/contacts/auditlog/'.$contact->getId());
+        $this->assertResponseIsSuccessful();
+        $content = (string) $this->client->getResponse()->getContent();
+        $this->assertStringContainsString('555-0100', $content);
+        $this->assertStringContainsString('Head of Secrets', $content);
+
+        $this->loginRestrictedUser();
+
+        $this->client->request(Request::METHOD_GET, '/s/contacts/auditlog/'.$contact->getId());
+        $this->assertResponseIsSuccessful();
+        $content = (string) $this->client->getResponse()->getContent();
+        $this->assertStringContainsString('555-0100', $content);
+        $this->assertStringNotContainsString('Head of Secrets', $content);
+        $this->assertStringNotContainsString('>position<', $content);
+
+        // Searching would tell whether the hidden value is right, so the search finds every entry or none of them
+        $found = [];
+        foreach (['Head of Secrets', 'Head of Nothing'] as $search) {
+            $this->client->request(Request::METHOD_POST, '/s/contacts/auditlog/'.$contact->getId(), ['search' => $search]);
+            $this->assertResponseIsSuccessful();
+            $content = (string) $this->client->getResponse()->getContent();
+            $this->assertStringNotContainsString('Head of Secrets', $content);
+            $found[] = substr_count($content, 'class="timeline-row');
+        }
+        $this->assertSame($found[0], $found[1]);
+    }
+
     public function testTheApiLeavesOutAFieldTheRoleMayNotView(): void
     {
         $contact = $this->createContact();

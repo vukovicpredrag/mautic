@@ -6,9 +6,13 @@ use Mautic\CampaignBundle\Entity\LeadEventLogRepository;
 use Mautic\CoreBundle\Entity\AuditLogRepository;
 use Mautic\CoreBundle\Helper\Chart\ChartQuery;
 use Mautic\CoreBundle\Helper\Chart\LineChart;
+use Mautic\CoreBundle\Helper\UserHelper;
 use Mautic\CoreBundle\Model\AuditLogModel;
 use Mautic\LeadBundle\Entity\Lead;
+use Mautic\LeadBundle\FieldPermission\ContactFieldPermissionObject;
 use Mautic\LeadBundle\Model\LeadModel;
+use Mautic\UserBundle\Entity\User;
+use Mautic\UserBundle\FieldPermission\FieldPermissionChecker;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Contracts\Service\Attribute\Required;
 
@@ -22,6 +26,10 @@ trait LeadDetailsTrait
 
     private AuditLogModel $leadDetailsAuditLogModel;
 
+    private FieldPermissionChecker $leadDetailsFieldPermissionChecker;
+
+    private UserHelper $leadDetailsUserHelper;
+
     #[Required]
     public function autowireLeadDetailsTrait(
         RequestStack $requestStack,
@@ -33,6 +41,15 @@ trait LeadDetailsTrait
         $this->leadDetailsLeadModel     = $leadDetailsLeadModel;
         $this->leadEventLogRepository = $leadEventLogRepository;
         $this->leadDetailsAuditLogModel = $leadDetailsAuditLogModel;
+    }
+
+    #[Required]
+    public function autowireLeadDetailsFieldPermissions(
+        FieldPermissionChecker $leadDetailsFieldPermissionChecker,
+        UserHelper $leadDetailsUserHelper,
+    ): void {
+        $this->leadDetailsFieldPermissionChecker = $leadDetailsFieldPermissionChecker;
+        $this->leadDetailsUserHelper             = $leadDetailsUserHelper;
     }
 
     /**
@@ -197,6 +214,31 @@ trait LeadDetailsTrait
     }
 
     /**
+     * An entry keeps the old and the new value of every field that changed. The values of a field the role may not
+     * view are left out, and so is the name of a deleted contact when any part of it is hidden.
+     *
+     * @param string[] $hiddenFields
+     */
+    private function removeHiddenFieldsFromAuditLogDetails(mixed $details, array $hiddenFields): mixed
+    {
+        if ([] === $hiddenFields || !is_array($details)) {
+            return $details;
+        }
+
+        $hidden  = array_flip($hiddenFields);
+        $details = array_diff_key($details, $hidden);
+        if (is_array($details['fields'] ?? null)) {
+            $details['fields'] = array_diff_key($details['fields'], $hidden);
+        }
+
+        if ([] !== array_intersect(['firstname', 'lastname', 'email', 'company'], $hiddenFields)) {
+            unset($details['name']);
+        }
+
+        return $details;
+    }
+
+    /**
      * @return array<string, mixed>
      */
     protected function getAuditlogs(Lead $lead, ?array $filters = null, ?array $orderBy = null, int $page = 1, int $limit = 25): array
@@ -226,6 +268,13 @@ trait LeadDetailsTrait
             ];
         }
 
+        $user         = $this->leadDetailsUserHelper->getUser();
+        $hiddenFields = $user instanceof User ? $this->leadDetailsFieldPermissionChecker->getHiddenFields(ContactFieldPermissionObject::NAME, $user) : [];
+        if ([] !== $hiddenFields) {
+            // The search reads the stored values, so finding an entry would tell what a hidden field holds
+            $filters['search'] = '';
+        }
+
         // Audit Log
         /** @var AuditLogRepository $repo */
         $repo     = $this->leadDetailsAuditLogModel->getRepository();
@@ -236,7 +285,7 @@ trait LeadDetailsTrait
             'eventType'       => $l['action'],
             'userName'        => $l['userName'],
             'timestamp'       => $l['dateAdded'],
-            'details'         => $l['details'],
+            'details'         => $this->removeHiddenFieldsFromAuditLogDetails($l['details'], $hiddenFields),
             'contentTemplate' => '@MauticLead/Auditlog/details.html.twig',
         ], $logs);
 
