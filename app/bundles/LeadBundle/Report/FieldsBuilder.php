@@ -2,10 +2,15 @@
 
 namespace Mautic\LeadBundle\Report;
 
+use Mautic\CoreBundle\Helper\UserHelper;
 use Mautic\LeadBundle\Entity\LeadField;
+use Mautic\LeadBundle\FieldPermission\CompanyFieldPermissionObject;
+use Mautic\LeadBundle\FieldPermission\ContactFieldPermissionObject;
 use Mautic\LeadBundle\Model\FieldModel;
 use Mautic\LeadBundle\Model\LeadModel;
 use Mautic\LeadBundle\Model\ListModel;
+use Mautic\UserBundle\Entity\User;
+use Mautic\UserBundle\FieldPermission\FieldPermissionChecker;
 use Mautic\UserBundle\Model\UserModel;
 
 final readonly class FieldsBuilder
@@ -16,6 +21,8 @@ final readonly class FieldsBuilder
         private UserModel $userModel,
         private LeadModel $leadModel,
         private DncReportService $dncReportService,
+        private FieldPermissionChecker $fieldPermissionChecker,
+        private UserHelper $userHelper,
     ) {
     }
 
@@ -23,7 +30,7 @@ final readonly class FieldsBuilder
     {
         $baseColumns  = $this->getBaseLeadColumns();
         $leadFields   = $this->fieldModel->getLeadFields();
-        $fieldColumns = $this->getFieldColumns($leadFields, $prefix);
+        $fieldColumns = $this->getFieldColumns($leadFields, $prefix, ContactFieldPermissionObject::NAME);
 
         return array_merge($baseColumns, $fieldColumns);
     }
@@ -94,7 +101,7 @@ final readonly class FieldsBuilder
     {
         $baseColumns   = $this->getBaseCompanyColumns();
         $companyFields = $this->fieldModel->getCompanyFields();
-        $fieldColumns  = $this->getFieldColumns($companyFields, $prefix);
+        $fieldColumns  = $this->getFieldColumns($companyFields, $prefix, CompanyFieldPermissionObject::NAME);
 
         return array_merge($baseColumns, $fieldColumns);
     }
@@ -187,14 +194,23 @@ final readonly class FieldsBuilder
     }
 
     /**
+     * A field the user who builds or opens the report may not view is left out, so the report can neither show it
+     * nor filter, group or order by it.
+     *
      * @param LeadField[] $fields
      */
-    private function getFieldColumns(iterable $fields, string $prefix): array
+    private function getFieldColumns(iterable $fields, string $prefix, string $object): array
     {
         $prefix = $this->sanitizePrefix($prefix);
+        $user   = $this->userHelper->getUser();
+        $hidden = $user instanceof User ? $this->fieldPermissionChecker->getHiddenFields($object, $user) : [];
 
         $columns = [];
         foreach ($fields as $field) {
+            if (in_array($field->getAlias(), $hidden, true)) {
+                continue;
+            }
+
             $type = match ($field->getType()) {
                 'boolean'  => 'bool',
                 'date'     => 'date',

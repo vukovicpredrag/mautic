@@ -56,7 +56,7 @@ final class CompanyReportDataTest extends TestCase
             ->method('getEntities')
             ->willReturn($fields);
 
-        $companyReportData = new CompanyReportData($fieldModelMock, $this->translator);
+        $companyReportData = new CompanyReportData($fieldModelMock, $this->translator, new \Mautic\UserBundle\FieldPermission\FieldPermissionChecker($this->createStub(\Mautic\UserBundle\Entity\FieldPermissionRepository::class), new \Mautic\UserBundle\FieldPermission\FieldPermissionObjects([])), $this->createStub(\Mautic\CoreBundle\Helper\UserHelper::class));
 
         $result = $companyReportData->getCompanyData();
 
@@ -108,7 +108,7 @@ final class CompanyReportDataTest extends TestCase
             ->with('comp.id')
             ->willReturn(true);
 
-        $companyReportData = new CompanyReportData($fieldModelMock, $this->translator);
+        $companyReportData = new CompanyReportData($fieldModelMock, $this->translator, new \Mautic\UserBundle\FieldPermission\FieldPermissionChecker($this->createStub(\Mautic\UserBundle\Entity\FieldPermissionRepository::class), new \Mautic\UserBundle\FieldPermission\FieldPermissionObjects([])), $this->createStub(\Mautic\CoreBundle\Helper\UserHelper::class));
 
         $result = $companyReportData->eventHasCompanyColumns($eventMock);
 
@@ -134,7 +134,7 @@ final class CompanyReportDataTest extends TestCase
             ->method('hasColumn')
             ->willReturn(false);
 
-        $companyReportData = new CompanyReportData($fieldModelMock, $this->translator);
+        $companyReportData = new CompanyReportData($fieldModelMock, $this->translator, new \Mautic\UserBundle\FieldPermission\FieldPermissionChecker($this->createStub(\Mautic\UserBundle\Entity\FieldPermissionRepository::class), new \Mautic\UserBundle\FieldPermission\FieldPermissionObjects([])), $this->createStub(\Mautic\CoreBundle\Helper\UserHelper::class));
 
         $result = $companyReportData->eventHasCompanyColumns($eventMock);
 

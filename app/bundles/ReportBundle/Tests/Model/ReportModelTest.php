@@ -69,6 +69,7 @@ final class ReportModelTest extends TestCase
             $this->createStub(LoggerInterface::class),
             $this->createStub(RequestStack::class),
             $this->createStub(ReportRepository::class), // $reportRepository
+            new \Mautic\UserBundle\FieldPermission\FieldPermissionChecker($this->createStub(\Mautic\UserBundle\Entity\FieldPermissionRepository::class), new \Mautic\UserBundle\FieldPermission\FieldPermissionObjects([])),
         );
 
         // Do this to build the initial set of data from the subscribers that get used in all other contexts

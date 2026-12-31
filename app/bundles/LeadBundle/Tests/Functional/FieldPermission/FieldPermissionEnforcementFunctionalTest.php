@@ -15,6 +15,8 @@ use Mautic\LeadBundle\FieldPermission\CompanyFieldPermissionObject;
 use Mautic\LeadBundle\FieldPermission\ContactFieldPermissionObject;
 use Mautic\LeadBundle\Model\ContactExportSchedulerModel;
 use Mautic\LeadBundle\Model\LeadModel;
+use Mautic\ReportBundle\Entity\Report;
+use Mautic\ReportBundle\Model\ReportModel;
 use Mautic\UserBundle\Entity\Role;
 use Mautic\UserBundle\Entity\User;
 use Mautic\UserBundle\Model\FieldPermissionModel;
@@ -416,6 +418,53 @@ final class FieldPermissionEnforcementFunctionalTest extends MauticMysqlTestCase
         $this->assertSame($found[0], $found[1]);
     }
 
+    public function testAReportLeavesOutAFieldTheRoleMayNotViewAndIsNotOrderedByIt(): void
+    {
+        foreach (['first@example.com' => 'Zebra keeper', 'second@example.com' => 'Apple picker'] as $email => $position) {
+            $contact = new Lead();
+            $contact->setEmail($email);
+            $contact->setPosition($position);
+            $this->em->persist($contact);
+        }
+        $this->em->flush();
+
+        $report = new Report();
+        $report->setName('Contacts and positions');
+        $report->setSource('leads');
+        $report->setColumns(['l.email', 'l.position']);
+        $report->setTableOrder([['column' => 'l.position', 'direction' => 'ASC']]);
+        self::getContainer()->get(ReportModel::class)->saveEntity($report);
+
+        // An administrator reads the positions, in their order
+        $this->client->request(Request::METHOD_GET, '/s/reports/view/'.$report->getId());
+        $this->assertResponseIsSuccessful();
+        $content = (string) $this->client->getResponse()->getContent();
+        $this->assertStringContainsString('Zebra keeper', $content);
+        $this->assertLessThan(strpos($content, 'first@example.com'), strpos($content, 'second@example.com'));
+
+        $this->loginRestrictedUser();
+
+        $this->client->request(Request::METHOD_GET, '/s/reports/view/'.$report->getId());
+        $this->assertResponseIsSuccessful();
+        $content = (string) $this->client->getResponse()->getContent();
+        $this->assertStringContainsString('first@example.com', $content);
+        $this->assertStringNotContainsString('Zebra keeper', $content);
+        $this->assertStringNotContainsString('Apple picker', $content);
+        $this->assertLessThan(strpos($content, 'second@example.com'), strpos($content, 'first@example.com'), 'the hidden field does not order the rows');
+
+        // Nor does naming it in the address order them
+        $this->client->request(Request::METHOD_GET, '/s/reports/view/'.$report->getId().'?tmpl=list&name=report.'.$report->getId().'&orderby=l.position');
+        $this->assertResponseIsSuccessful();
+        $content = (string) $this->client->getResponse()->getContent();
+        $this->assertLessThan(strpos($content, 'second@example.com'), strpos($content, 'first@example.com'));
+
+        // A new report doesn't offer it as a column
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/reports/new');
+        $this->assertResponseIsSuccessful();
+        $this->assertStringNotContainsString('l.position', $crawler->html());
+        $this->assertStringContainsString('l.email', $crawler->html());
+    }
+
     public function testTheApiLeavesOutAFieldTheRoleMayNotView(): void
     {
         $contact = $this->createContact();
@@ -645,9 +694,10 @@ final class FieldPermissionEnforcementFunctionalTest extends MauticMysqlTestCase
 
         $roleModel = self::getContainer()->get(RoleModel::class);
         $roleModel->setRolePermissions($role, [
-            'lead:leads'  => ['full'],
-            'lead:export' => ['enable'],
-            'api:access'  => ['full'],
+            'lead:leads'     => ['full'],
+            'lead:export'    => ['enable'],
+            'api:access'     => ['full'],
+            'report:reports' => ['full'],
         ]);
         $roleModel->saveEntity($role);
 

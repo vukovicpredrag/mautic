@@ -4,8 +4,12 @@ declare(strict_types=1);
 
 namespace Mautic\LeadBundle\Model;
 
+use Mautic\CoreBundle\Helper\UserHelper;
 use Mautic\LeadBundle\Entity\LeadField;
+use Mautic\LeadBundle\FieldPermission\CompanyFieldPermissionObject;
 use Mautic\ReportBundle\Event\ReportGeneratorEvent;
+use Mautic\UserBundle\Entity\User;
+use Mautic\UserBundle\FieldPermission\FieldPermissionChecker;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 class CompanyReportData
@@ -13,6 +17,8 @@ class CompanyReportData
     public function __construct(
         private readonly FieldModel $fieldModel,
         private readonly TranslatorInterface $translator,
+        private readonly FieldPermissionChecker $fieldPermissionChecker,
+        private readonly UserHelper $userHelper,
     ) {
     }
 
@@ -69,8 +75,16 @@ class CompanyReportData
      */
     private function getFieldColumns(iterable $fields, string $prefix): array
     {
+        // A field the user who builds or opens the report may not view is left out
+        $user   = $this->userHelper->getUser();
+        $hidden = $user instanceof User ? $this->fieldPermissionChecker->getHiddenFields(CompanyFieldPermissionObject::NAME, $user) : [];
+
         $columns = [];
         foreach ($fields as $f) {
+            if (in_array($f->getAlias(), $hidden, true)) {
+                continue;
+            }
+
             $type = match ($f->getType()) {
                 'boolean'  => 'bool',
                 'date'     => 'date',

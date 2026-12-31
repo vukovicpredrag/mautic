@@ -32,7 +32,7 @@ final class FieldsBuilderTest extends TestCase
 
         $dncReportService = $this->createStub(DncReportService::class);
 
-        $fieldsBuilder = new FieldsBuilder($fieldModel, $listModel, $userModel, $leadModel, $dncReportService);
+        $fieldsBuilder = new FieldsBuilder($fieldModel, $listModel, $userModel, $leadModel, $dncReportService, new \Mautic\UserBundle\FieldPermission\FieldPermissionChecker($this->createStub(\Mautic\UserBundle\Entity\FieldPermissionRepository::class), new \Mautic\UserBundle\FieldPermission\FieldPermissionObjects([])), $this->createStub(\Mautic\CoreBundle\Helper\UserHelper::class));
 
         $expected = [
             'l.id' => [
@@ -174,7 +174,7 @@ final class FieldsBuilderTest extends TestCase
 
         $dncReportService = $this->createStub(DncReportService::class);
 
-        $fieldsBuilder = new FieldsBuilder($fieldModel, $listModel, $userModel, $leadModel, $dncReportService);
+        $fieldsBuilder = new FieldsBuilder($fieldModel, $listModel, $userModel, $leadModel, $dncReportService, new \Mautic\UserBundle\FieldPermission\FieldPermissionChecker($this->createStub(\Mautic\UserBundle\Entity\FieldPermissionRepository::class), new \Mautic\UserBundle\FieldPermission\FieldPermissionObjects([])), $this->createStub(\Mautic\CoreBundle\Helper\UserHelper::class));
 
         $expected = [
             'l.id' => [
@@ -299,7 +299,7 @@ final class FieldsBuilderTest extends TestCase
 
         $dncReportService = $this->createStub(DncReportService::class);
 
-        $fieldsBuilder = new FieldsBuilder($fieldModel, $listModel, $userModel, $leadModel, $dncReportService);
+        $fieldsBuilder = new FieldsBuilder($fieldModel, $listModel, $userModel, $leadModel, $dncReportService, new \Mautic\UserBundle\FieldPermission\FieldPermissionChecker($this->createStub(\Mautic\UserBundle\Entity\FieldPermissionRepository::class), new \Mautic\UserBundle\FieldPermission\FieldPermissionObjects([])), $this->createStub(\Mautic\CoreBundle\Helper\UserHelper::class));
 
         $expected = [
             'comp.id' => [

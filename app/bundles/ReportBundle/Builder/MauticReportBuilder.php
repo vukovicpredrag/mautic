@@ -153,6 +153,9 @@ final class MauticReportBuilder implements ReportBuilderInterface
         // Set Content Template
         $this->contentTemplate = $event->getContentTemplate();
         $standardFilters       = $this->entity->getFilters();
+        // Set when some columns are kept from the user who opens the report: a column that isn't among the offered
+        // ones is then one the user may not use, however the saved report or the request names it.
+        $onlyOfferedColumns    = !empty($options['onlyOfferedColumns']);
 
         // Setup filters
         if (isset($options['dynamicFilters'])) {
@@ -160,6 +163,11 @@ final class MauticReportBuilder implements ReportBuilderInterface
 
             foreach ($dynamicFilters as $key => $dynamicFilter) {
                 foreach ($standardFilters as $i => $filter) {
+                    // A filter on a column the user may not use keeps the saved value, a request can't try others
+                    if ($onlyOfferedColumns && !isset($options['filters'][$key])) {
+                        continue;
+                    }
+
                     if ($filter['column'] === $key && $filter['dynamic']) {
                         $value     = $dynamicFilter['value'];
                         $condition = $filter['condition'];
@@ -226,6 +234,11 @@ final class MauticReportBuilder implements ReportBuilderInterface
             }
         } elseif ($order = $this->entity->getTableOrder()) {
             foreach ($order as $o) {
+                // A column the user may not use doesn't order the rows either, the order would tell its values
+                if ($onlyOfferedColumns && !empty($o['column']) && !isset($options['columns'][$o['column']])) {
+                    continue;
+                }
+
                 if (!empty($options['columns'][$o['column']]['formula'])) {
                     $queryBuilder->orderBy($options['columns'][$o['column']]['formula'], $o['direction']);
                     $orderByColumns[] = $options['columns'][$o['column']]['formula'];
@@ -416,6 +429,11 @@ final class MauticReportBuilder implements ReportBuilderInterface
 
         if ($aggregators && $groupByOptions) {
             foreach ($aggregators as $aggregator) {
+                // Nor does it give a total, an average or the lowest and highest value
+                if ($onlyOfferedColumns && !isset($options['columns'][$aggregator['column']])) {
+                    continue;
+                }
+
                 if (isset($options['columns'][$aggregator['column']]) && isset($options['columns'][$aggregator['column']]['formula'])) {
                     $columnSelect = $options['columns'][$aggregator['column']]['formula'];
                 } else {
@@ -427,7 +445,9 @@ final class MauticReportBuilder implements ReportBuilderInterface
                 $aggregatorSelect[] = sprintf("%s AS '%s %s'", $selectText, $aggregator['function'], $aggregator['column']);
             }
 
-            $queryBuilder->addSelect(...$aggregatorSelect);
+            if ([] !== $aggregatorSelect) {
+                $queryBuilder->addSelect(...$aggregatorSelect);
+            }
         }
 
         return $queryBuilder;

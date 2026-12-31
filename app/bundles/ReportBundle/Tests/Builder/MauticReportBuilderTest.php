@@ -823,6 +823,41 @@ final class MauticReportBuilderTest extends TestCase
         yield 'dnc_preferences' => ['dnc_preferences', ['email:1']];
     }
 
+    public function testAColumnThatIsNotOfferedGivesNoOrderAndNoTotalWhenOnlyOfferedColumnsCount(): void
+    {
+        $report = new Report();
+        $report->setColumns(['ph.url', 'l.salary']);
+        $report->setGroupBy(['ph.url']);
+        $report->setTableOrder([['column' => 'l.salary', 'direction' => 'DESC']]);
+        $report->setAggregators([
+            ['column' => 'l.salary', 'function' => 'MAX'],
+            ['column' => 'ph.id', 'function' => 'COUNT'],
+        ]);
+
+        $query = $this->buildBuilder($report)->getQuery([
+            'columns'            => ['ph.url' => [], 'ph.id' => []],
+            'onlyOfferedColumns' => true,
+        ]);
+
+        $this->assertSame("SELECT `ph`.`url`, COUNT(ph.id) AS 'COUNT ph.id' GROUP BY ph.url", $query->getSql());
+    }
+
+    public function testARequestCannotChangeAFilterOnAColumnThatIsNotOfferedWhenOnlyOfferedColumnsCount(): void
+    {
+        $report = $this->buildReportWithFilters([
+            ['column' => 'l.salary', 'glue' => 'and', 'dynamic' => '1', 'condition' => 'eq', 'value' => '1000'],
+        ]);
+
+        $query = $this->buildBuilder($report)->getQuery([
+            'columns'            => ['a.someField' => []],
+            'filters'            => ['a.someField' => []],
+            'dynamicFilters'     => ['l.salary' => ['value' => '2000']],
+            'onlyOfferedColumns' => true,
+        ]);
+
+        $this->assertSame(['1000'], array_values($query->getParameters()));
+    }
+
     private function buildBuilder(Report $report): MauticReportBuilder
     {
         return new MauticReportBuilder(

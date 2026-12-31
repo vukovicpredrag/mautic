@@ -16,6 +16,8 @@ use Mautic\CoreBundle\Model\FormModel;
 use Mautic\CoreBundle\Model\GlobalSearchInterface;
 use Mautic\CoreBundle\Security\Permissions\CorePermissions;
 use Mautic\CoreBundle\Translation\Translator;
+use Mautic\LeadBundle\FieldPermission\CompanyFieldPermissionObject;
+use Mautic\LeadBundle\FieldPermission\ContactFieldPermissionObject;
 use Mautic\LeadBundle\Model\FieldModel;
 use Mautic\ReportBundle\Builder\MauticReportBuilder;
 use Mautic\ReportBundle\Crate\ReportDataResult;
@@ -27,6 +29,8 @@ use Mautic\ReportBundle\Event\ReportGraphEvent;
 use Mautic\ReportBundle\Event\ReportQueryEvent;
 use Mautic\ReportBundle\Generator\ReportGenerator;
 use Mautic\ReportBundle\Helper\ReportHelper;
+use Mautic\UserBundle\Entity\User;
+use Mautic\UserBundle\FieldPermission\FieldPermissionChecker;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
@@ -59,6 +63,8 @@ final class ReportModel extends FormModel implements GlobalSearchInterface
      */
     private $reportBuilderData;
 
+    private ?int $reportBuilderDataUserId = null;
+
     /**
      * @var mixed
      */
@@ -81,10 +87,43 @@ final class ReportModel extends FormModel implements GlobalSearchInterface
         LoggerInterface $mauticLogger,
         private readonly RequestStack $requestStack,
         private readonly ReportRepository $reportRepository,
+        private readonly FieldPermissionChecker $fieldPermissionChecker,
     ) {
         $this->defaultPageLimit  = $coreParametersHelper->get('default_pagelimit');
 
         parent::__construct($em, $security, $dispatcher, $router, $translator, $userHelper, $mauticLogger, $coreParametersHelper);
+    }
+
+    /**
+     * The contact fields reports offer as columns and filters. A field the user who builds or opens the report may
+     * not view is left out, so the report can neither show it nor filter, group or order by it.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    private function getContactFieldsTheUserMayView(): array
+    {
+        $user   = $this->userHelper->getUser();
+        $hidden = $user instanceof User ? $this->fieldPermissionChecker->getHiddenFields(ContactFieldPermissionObject::NAME, $user) : [];
+        $fields = [];
+
+        foreach ($this->fieldModel->getPublishedFieldArrays() as $field) {
+            if (!in_array($field['alias'], $hidden, true)) {
+                $fields[] = $field;
+            }
+        }
+
+        return $fields;
+    }
+
+    private function isAFieldKeptFromTheUser(): bool
+    {
+        $user = $this->userHelper->getUser();
+        if (!$user instanceof User) {
+            return false;
+        }
+
+        return [] !== $this->fieldPermissionChecker->getHiddenFields(ContactFieldPermissionObject::NAME, $user)
+            || [] !== $this->fieldPermissionChecker->getHiddenFields(CompanyFieldPermissionObject::NAME, $user);
     }
 
     public function getRepository(): ReportRepository
@@ -151,6 +190,14 @@ final class ReportModel extends FormModel implements GlobalSearchInterface
      */
     public function buildAvailableReports(string $context, ?string $reportSource = null)
     {
+        // The columns depend on who asks, so what was built for one user isn't kept for the next one
+        $user   = $this->userHelper->getUser();
+        $userId = $user instanceof User ? $user->getId() : null;
+        if ($userId !== $this->reportBuilderDataUserId) {
+            $this->reportBuilderData       = [];
+            $this->reportBuilderDataUserId = $userId;
+        }
+
         if (empty($this->reportBuilderData[$context])) {
             // Check to see if all has been obtained
             if (isset($this->reportBuilderData['all'])) {
@@ -160,7 +207,7 @@ final class ReportModel extends FormModel implements GlobalSearchInterface
                 // build them
                 $eventContext = ('all' === $context) ? '' : $context;
 
-                $event = new ReportBuilderEvent($this->translator, $this->channelListHelper, $eventContext, $this->fieldModel->getPublishedFieldArrays(), $this->reportHelper, $reportSource);
+                $event = new ReportBuilderEvent($this->translator, $this->channelListHelper, $eventContext, $this->getContactFieldsTheUserMayView(), $this->reportHelper, $reportSource);
                 $this->dispatcher->dispatch($event);
 
                 $tables = $event->getTables();
@@ -466,6 +513,13 @@ final class ReportModel extends FormModel implements GlobalSearchInterface
             $orderByDir = $session->get('mautic.report.'.$entity->getId().'.orderbydir', $orderByDir);
         }
 
+        // The order comes from the request. For a user some fields are kept from, it only counts for a column the
+        // report offers, since rows ordered by another column would tell its values.
+        $onlyOfferedColumns = $this->isAFieldKeptFromTheUser();
+        if ($onlyOfferedColumns && !empty($orderBy) && !isset($tableDetails['columns'][$orderBy]) && !isset($dataColumns[$orderBy])) {
+            $orderBy = '';
+        }
+
         $dataOptions = [
             'order'          => (!empty($orderBy)) ? [$orderBy, $orderByDir] : false,
             'columns'        => $tableDetails['columns'],
@@ -473,6 +527,7 @@ final class ReportModel extends FormModel implements GlobalSearchInterface
             'dateFrom'       => $options['dateFrom'] ?? null,
             'dateTo'         => $options['dateTo'] ?? null,
             'dynamicFilters' => $options['dynamicFilters'] ?? [],
+            'onlyOfferedColumns' => $onlyOfferedColumns,
         ];
 
         $query                 = $reportGenerator->getQuery($dataOptions);
