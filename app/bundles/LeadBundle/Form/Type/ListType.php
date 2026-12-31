@@ -20,9 +20,13 @@ use Symfony\Component\Form\Extension\Core\Type\CollectionType;
 use Symfony\Component\Form\Extension\Core\Type\TextareaType;
 use Symfony\Component\Form\Extension\Core\Type\TextType;
 use Symfony\Component\Form\FormBuilderInterface;
+use Symfony\Component\Form\FormEvent;
+use Symfony\Component\Form\FormEvents;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\Form\FormView;
 use Symfony\Component\OptionsResolver\OptionsResolver;
+use Symfony\Component\Validator\Constraints\Callback;
+use Symfony\Component\Validator\Context\ExecutionContextInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
@@ -145,6 +149,7 @@ final class ListType extends AbstractType
                     'constraints'    => [
                         new CircularDependency(message: 'mautic.core.segment.circular_dependency_exists'),
                         new SegmentDate(message: 'mautic.lead.segment.date_invalid'),
+                        $this->refuseNewFiltersOnFieldsTheUserMayNotView($builder),
                     ],
                 ]
             )->addModelTransformer($filterModalTransformer)
@@ -155,6 +160,54 @@ final class ListType extends AbstractType
         if (!empty($options['action'])) {
             $builder->setAction($options['action']);
         }
+    }
+
+    /**
+     * A filter the segment already had stays, so a save by this user does not change who is in the segment.
+     *
+     * @param FormBuilderInterface<LeadList|null> $builder
+     */
+    private function refuseNewFiltersOnFieldsTheUserMayNotView(FormBuilderInterface $builder): Callback
+    {
+        $savedFilters = [];
+
+        $builder->addEventListener(FormEvents::PRE_SET_DATA, function (FormEvent $event) use (&$savedFilters): void {
+            $segment      = $event->getData();
+            $savedFilters = $segment instanceof LeadList ? array_map($this->describeFilter(...), $segment->getFilters()) : [];
+        });
+
+        return new Callback(function (mixed $filters, ExecutionContextInterface $context) use (&$savedFilters): void {
+            $offered = $this->listModel->getChoiceFieldsTheUserMayView();
+            $all     = $this->listModel->getChoiceFields();
+
+            foreach (is_array($filters) ? $filters : [] as $filter) {
+                $object = (string) ($filter['object'] ?? '');
+                $field  = (string) ($filter['field'] ?? '');
+
+                if (!isset($all[$object][$field]) || isset($offered[$object][$field])) {
+                    continue;
+                }
+
+                if (!in_array($this->describeFilter($filter), $savedFilters, true)) {
+                    $context->addViolation('mautic.lead.list.filter.field.not_permitted');
+
+                    return;
+                }
+            }
+        });
+    }
+
+    /**
+     * @param mixed[] $filter
+     */
+    private function describeFilter(array $filter): string
+    {
+        return (string) json_encode([
+            $filter['object'] ?? null,
+            $filter['field'] ?? null,
+            $filter['operator'] ?? null,
+            $filter['properties']['filter'] ?? $filter['filter'] ?? null,
+        ]);
     }
 
     public function configureOptions(OptionsResolver $resolver): void
@@ -169,6 +222,7 @@ final class ListType extends AbstractType
     public function buildView(FormView $view, FormInterface $form, array $options): void
     {
         $view->vars['fields'] = $this->listModel->getChoiceFields();
+        $view->vars['offeredFields'] = $this->listModel->getChoiceFieldsTheUserMayView();
     }
 
     public function getBlockPrefix(): string

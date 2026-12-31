@@ -21,6 +21,9 @@ use Mautic\LeadBundle\Helper\SegmentCountCacheHelper;
 use Mautic\LeadBundle\Model\ListModel;
 use Mautic\LeadBundle\Segment\ContactSegmentService;
 use Mautic\LeadBundle\Segment\Stat\SegmentChartQueryFactory;
+use Mautic\UserBundle\Entity\FieldPermissionRepository;
+use Mautic\UserBundle\FieldPermission\FieldPermissionChecker;
+use Mautic\UserBundle\FieldPermission\FieldPermissionObjects;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -100,6 +103,7 @@ final class ListModelTest extends TestCase
             $this->createStub(LoggerInterface::class),
             $this->leadListRepositoryMock,
             $this->createStub(ListLeadRepository::class),
+            new FieldPermissionChecker($this->createStub(FieldPermissionRepository::class), new FieldPermissionObjects([])),
         );
     }
 
@@ -168,7 +172,9 @@ final class ListModelTest extends TestCase
                 $this->createStub(UserHelper::class),
                 $this->createStub(LoggerInterface::class),
                 $this->createStub(LeadListRepository::class),
-                $this->createStub(ListLeadRepository::class)])
+                $this->createStub(ListLeadRepository::class),
+                new FieldPermissionChecker($this->createStub(FieldPermissionRepository::class), new FieldPermissionObjects([])),
+            ])
             ->onlyMethods([])
             ->getMock();
 

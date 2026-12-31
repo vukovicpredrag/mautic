@@ -5,9 +5,19 @@ declare(strict_types=1);
 namespace Mautic\LeadBundle\Tests\Controller\Api;
 
 use Doctrine\ORM\Tools\Pagination\Paginator;
+use Mautic\CoreBundle\Helper\UserHelper;
 use Mautic\LeadBundle\Controller\Api\CustomFieldsApiControllerTrait;
 use Mautic\LeadBundle\Entity\Lead;
+use Mautic\LeadBundle\Entity\LeadFieldRepository;
+use Mautic\LeadBundle\FieldPermission\CompanyFieldPermissionObject;
+use Mautic\LeadBundle\FieldPermission\ContactFieldPermissionObject;
+use Mautic\LeadBundle\FieldPermission\FormFieldRestrictor;
+use Mautic\LeadBundle\FieldPermission\LeadFieldPermissionObjectProvider;
 use Mautic\LeadBundle\Model\FieldModel;
+use Mautic\UserBundle\Entity\FieldPermissionRepository;
+use Mautic\UserBundle\Entity\User;
+use Mautic\UserBundle\FieldPermission\FieldPermissionChecker;
+use Mautic\UserBundle\FieldPermission\FieldPermissionObjects;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -20,13 +30,17 @@ final class CustomFieldsApiControllerTraitTest extends TestCase
     public function testGetEntityFormOptions(): void
     {
         $result = [
-            'field_1' => [
-                'label' => 'Field 1',
-                'type'  => 'text',
+            [
+                'label'  => 'Field 1',
+                'type'   => 'text',
+                'alias'  => 'field_1',
+                'object' => 'lead',
             ],
-            'field_2' => [
-                'label' => 'Field 2',
-                'type'  => 'text',
+            [
+                'label'  => 'Field 2',
+                'type'   => 'text',
+                'alias'  => 'field_2',
+                'object' => 'lead',
             ],
         ];
 
@@ -57,7 +71,7 @@ final class CustomFieldsApiControllerTraitTest extends TestCase
                 return $this->getEntityFormOptions();
             }
         };
-        $controller->autowireCustomFieldsApiControllerTrait($modelFake, new RequestStack());
+        $this->autowire($controller, $modelFake);
 
         $this->assertSame($result, (array) $controller->getEntityFormOptionsPublic()['fields']); // Calling once, should be live
         $this->assertSame($result, (array) $controller->getEntityFormOptionsPublic()['fields']); // Calling twice, should be cached
@@ -108,6 +122,8 @@ final class CustomFieldsApiControllerTraitTest extends TestCase
             }
         };
 
+        $this->autowire($controller, $this->createStub(FieldModel::class));
+
         $controller->setCustomFieldValuesPublic(new Lead(), $this->createStub(Form::class), ['number_field' => $value]);
 
         $this->assertSame($expectedParameters, $model->parameters);
@@ -127,5 +143,25 @@ final class CustomFieldsApiControllerTraitTest extends TestCase
         yield 'float zero' => [0.0, []];
         yield 'zero string' => ['0', []];
         yield 'decimal zero string' => ['0.00', []];
+    }
+
+    private function autowire(object $controller, FieldModel $fieldModel): void
+    {
+        $permissionChecker = new FieldPermissionChecker($this->createStub(FieldPermissionRepository::class), new FieldPermissionObjects([
+            new LeadFieldPermissionObjectProvider(
+                new ContactFieldPermissionObject($this->createStub(LeadFieldRepository::class)),
+                new CompanyFieldPermissionObject($this->createStub(LeadFieldRepository::class))
+            ),
+        ]));
+        $userHelper        = $this->createStub(UserHelper::class);
+        $userHelper->method('getUser')->willReturn(new User());
+
+        $controller->autowireCustomFieldsApiControllerTrait(
+            $fieldModel,
+            new RequestStack(),
+            $permissionChecker,
+            new FormFieldRestrictor($permissionChecker),
+            $userHelper
+        );
     }
 }

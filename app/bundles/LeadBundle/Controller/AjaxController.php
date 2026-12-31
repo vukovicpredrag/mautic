@@ -189,7 +189,7 @@ final class AjaxController extends CommonAjaxController
         $form = $this->formFactory->createNamed('RENAME', FilterPropertiesType::class);
 
         if ($fieldAlias && $operator) {
-            $fieldConfig = $listModel->getChoiceFields($search)[$fieldObject][$fieldAlias] ?? null;
+            $fieldConfig = $listModel->getChoiceFieldsTheUserMayView($search)[$fieldObject][$fieldAlias] ?? null;
 
             if (null !== $fieldConfig) {
                 $formAdjustmentsProvider->adjustForm(

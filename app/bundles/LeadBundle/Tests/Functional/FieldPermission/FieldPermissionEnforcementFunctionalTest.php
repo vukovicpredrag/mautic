@@ -9,6 +9,8 @@ use Mautic\LeadBundle\Entity\Company;
 use Mautic\LeadBundle\Entity\CompanyRepository;
 use Mautic\LeadBundle\Entity\ContactExportScheduler;
 use Mautic\LeadBundle\Entity\Lead;
+use Mautic\LeadBundle\Entity\LeadList;
+use Mautic\LeadBundle\Entity\LeadListRepository;
 use Mautic\LeadBundle\Entity\LeadRepository;
 use Mautic\LeadBundle\Event\ImportMappingEvent;
 use Mautic\LeadBundle\FieldPermission\CompanyFieldPermissionObject;
@@ -465,6 +467,72 @@ final class FieldPermissionEnforcementFunctionalTest extends MauticMysqlTestCase
         $this->assertStringContainsString('l.email', $crawler->html());
     }
 
+    public function testASegmentDoesNotOfferAFilterOnAFieldTheRoleMayNotView(): void
+    {
+        $this->loginRestrictedUser();
+
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/segments/new');
+
+        $this->assertResponseIsSuccessful();
+        $this->assertCount(1, $crawler->filter('#available_lead_email'));
+        $this->assertCount(0, $crawler->filter('#available_lead_position'));
+        $this->assertCount(1, $crawler->filter('#available_company_companycity'));
+        $this->assertCount(0, $crawler->filter('#available_company_companyphone'));
+    }
+
+    public function testASegmentRefusesANewFilterOnAFieldTheRoleMayNotView(): void
+    {
+        $this->loginRestrictedUser();
+
+        $this->client->request(Request::METHOD_POST, '/api/segments/new', [
+            'name'    => 'By position',
+            'filters' => [$this->segmentFilter('position', 'Zebra keeper')],
+        ]);
+
+        $this->assertResponseStatusCodeSame(400);
+        $this->assertSame([], self::getContainer()->get(LeadListRepository::class)->findBy(['name' => 'By position']));
+
+        $this->client->request(Request::METHOD_POST, '/api/segments/new', [
+            'name'    => 'By email',
+            'filters' => [$this->segmentFilter('email', 'first@example.com')],
+        ]);
+
+        $this->assertResponseStatusCodeSame(201);
+    }
+
+    public function testASegmentKeepsItsFilterOnAFieldTheRoleMayNotViewButTakesNoOtherValueForIt(): void
+    {
+        $segment = new LeadList();
+        $segment->setName('Zebra keepers');
+        $segment->setPublicName('Zebra keepers');
+        $segment->setAlias('zebra-keepers');
+        $segment->setFilters([$this->segmentFilter('position', 'Zebra keeper')]);
+        $this->em->persist($segment);
+        $this->em->flush();
+
+        $this->loginRestrictedUser();
+
+        $this->client->request(Request::METHOD_PATCH, '/api/segments/'.$segment->getId().'/edit', [
+            'name'    => 'Keepers',
+            'filters' => [$this->segmentFilter('position', 'Zebra keeper')],
+        ]);
+
+        $this->assertResponseIsSuccessful();
+        $this->em->clear();
+        $saved = self::getContainer()->get(LeadListRepository::class)->find($segment->getId());
+        $this->assertSame('Keepers', $saved->getName());
+        $this->assertSame('Zebra keeper', $saved->getFilters()[0]['properties']['filter']);
+
+        $this->client->request(Request::METHOD_PATCH, '/api/segments/'.$segment->getId().'/edit', [
+            'filters' => [$this->segmentFilter('position', 'Apple picker')],
+        ]);
+
+        $this->assertResponseStatusCodeSame(400);
+        $this->em->clear();
+        $saved = self::getContainer()->get(LeadListRepository::class)->find($segment->getId());
+        $this->assertSame('Zebra keeper', $saved->getFilters()[0]['properties']['filter']);
+    }
+
     public function testTheApiLeavesOutAFieldTheRoleMayNotView(): void
     {
         $contact = $this->createContact();
@@ -687,6 +755,21 @@ final class FieldPermissionEnforcementFunctionalTest extends MauticMysqlTestCase
         return self::getContainer()->get(CompanyRepository::class)->getEntity($company->getId());
     }
 
+    /**
+     * @return array<string, mixed>
+     */
+    private function segmentFilter(string $field, string $value): array
+    {
+        return [
+            'glue'       => 'and',
+            'object'     => 'lead',
+            'field'      => $field,
+            'type'       => 'text',
+            'operator'   => '=',
+            'properties' => ['filter' => $value],
+        ];
+    }
+
     private function createSavedRole(): Role
     {
         $role = $this->createRole();
@@ -698,6 +781,7 @@ final class FieldPermissionEnforcementFunctionalTest extends MauticMysqlTestCase
             'lead:export'    => ['enable'],
             'api:access'     => ['full'],
             'report:reports' => ['full'],
+            'lead:lists'     => ['full'],
         ]);
         $roleModel->saveEntity($role);
 

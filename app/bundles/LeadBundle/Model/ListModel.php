@@ -36,6 +36,8 @@ use Mautic\LeadBundle\Event\ListChangeEvent;
 use Mautic\LeadBundle\Event\ListDeleteEvent;
 use Mautic\LeadBundle\Event\ListPreProcessListEvent;
 use Mautic\LeadBundle\Event\ListPreUnpublishEvent;
+use Mautic\LeadBundle\FieldPermission\CompanyFieldPermissionObject;
+use Mautic\LeadBundle\FieldPermission\ContactFieldPermissionObject;
 use Mautic\LeadBundle\Form\Type\ListType;
 use Mautic\LeadBundle\Helper\SegmentCountCacheHelper;
 use Mautic\LeadBundle\Segment\ContactSegmentService;
@@ -43,6 +45,8 @@ use Mautic\LeadBundle\Segment\Exception\FieldNotFoundException;
 use Mautic\LeadBundle\Segment\Exception\TableNotFoundException;
 use Mautic\LeadBundle\Segment\Stat\ChartQuery\SegmentContactsLineChartQuery;
 use Mautic\LeadBundle\Segment\Stat\SegmentChartQueryFactory;
+use Mautic\UserBundle\Entity\User;
+use Mautic\UserBundle\FieldPermission\FieldPermissionChecker;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
@@ -86,6 +90,7 @@ class ListModel extends FormModel implements GlobalSearchInterface
         LoggerInterface $mauticLogger,
         private readonly LeadListRepository $leadListRepository,
         private readonly ListLeadRepository $listLeadRepository,
+        private readonly FieldPermissionChecker $fieldPermissionChecker,
     ) {
         parent::__construct($em, $security, $dispatcher, $router, $translator, $userHelper, $mauticLogger, $coreParametersHelper);
     }
@@ -296,6 +301,33 @@ class ListModel extends FormModel implements GlobalSearchInterface
         }
 
         $this->choiceFieldsCache = $choices;
+
+        return $choices;
+    }
+
+    /**
+     * The filter choices without the contact and company fields the current user may not view.
+     *
+     * @return mixed[]
+     */
+    public function getChoiceFieldsTheUserMayView(string $search = ''): array
+    {
+        $choices = $this->getChoiceFields($search);
+        $user    = $this->userHelper->getUser();
+
+        if (!$user instanceof User) {
+            return $choices;
+        }
+
+        foreach ([ContactFieldPermissionObject::NAME, CompanyFieldPermissionObject::NAME] as $object) {
+            if (!isset($choices[$object])) {
+                continue;
+            }
+
+            /** @var array<string, array<string, mixed>> $filters by field alias */
+            $filters          = $choices[$object];
+            $choices[$object] = $this->fieldPermissionChecker->removeHidden($object, $filters, $user);
+        }
 
         return $choices;
     }
